@@ -18,6 +18,8 @@ public final class Store {
     public static class Item {
         public Catalog.App app;
         public boolean installed;
+        /** The lookup failed and the system may be hiding packages, so absence is unproven. */
+        public boolean installedUnreadable;
         public String installedName = "";
         public int installedCode = 0;
         public Feed.Release release;
@@ -89,6 +91,8 @@ public final class Store {
                 it.installed = true;
                 it.installedName = info.versionName;
                 it.installedCode = info.versionCode;
+            } else {
+                it.installedUnreadable = !Installed.seesEveryPackage(c);
             }
             JSONObject o = app.localOnly() ? null : saved.optJSONObject(app.pkg);
             if (!app.localOnly()) it.retryAfter = prefs(c).getLong(KEY_BACKOFF, 0);

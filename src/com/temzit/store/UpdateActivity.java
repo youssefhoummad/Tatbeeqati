@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.net.Uri;
+import android.content.pm.PackageInstaller;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -26,6 +27,9 @@ public class UpdateActivity extends Activity {
 
     private static final int STEP_DONE = 0, STEP_ACTIVE = 1, STEP_WAIT = 2;
 
+    /** One package to install or update; without it, every app that has an update. */
+    public static final String EXTRA_PKG = "pkg";
+
     private final List<Store.Item> queue = new ArrayList<>();
     private Store.Item current;
     private int done = 0;
@@ -37,6 +41,14 @@ public class UpdateActivity extends Activity {
     private String failureHint = null;
     private boolean finished = false;
     private boolean cancelled = false;
+    /** Set between handing the file to the installer and hearing back from it. */
+    private boolean waitingForInstaller = false;
+    /** Downloaded and verified, kept so a permission round trip does not download it again. */
+    private File readyApk;
+    /** We sent him to the allow-installs setting and are waiting for him to come back. */
+    private boolean pendingPermission = false;
+    private Store.Item pending;
+    private int pendingOldCode = -1;
     private LinearLayout body;
     private TextView subtitle;
 
@@ -45,8 +57,13 @@ public class UpdateActivity extends Activity {
         super.onCreate(b);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this);
+        String only = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PKG);
         for (Store.Item it : Store.cached(this)) {
-            if (it.hasUpdate()) queue.add(it);
+            if (only != null) {
+                if (it.app.pkg.equals(only) && it.release != null) queue.add(it);
+            } else if (it.hasUpdate()) {
+                queue.add(it);
+            }
         }
         total = queue.size();
         FrameLayout root = new FrameLayout(this);
@@ -77,10 +94,10 @@ public class UpdateActivity extends Activity {
 
         if (total == 0) {
             finished = true;
-            renderSuccess();
+            renderNothing();
             return;
         }
-        if (!getPackageManager().canRequestPackageInstalls()) {
+        if (!Updater.canInstall(this)) {
             renderPermission();
             return;
         }
@@ -107,7 +124,11 @@ public class UpdateActivity extends Activity {
 
     private void startNext() {
         if (cancelled) return;
-        if (queue.isEmpty()) { finished = true; renderSuccess(); return; }
+        if (queue.isEmpty()) {
+            finished = true;
+            if (done > 0) renderSuccess(); else renderNothing();
+            return;
+        }
         current = queue.remove(0);
         step = 0;
         progress = 0;
@@ -154,30 +175,9 @@ public class UpdateActivity extends Activity {
                         return;
                     }
                     step = 2;
+                    readyApk = apk;
                     runOnUiThread(new Runnable() {
-                        @Override public void run() {
-                            renderRunning();
-                            try {
-                                Updater.install(UpdateActivity.this, new File(getCacheDir(), "updates/update.apk"),
-                                        new Updater.Result() {
-                                            @Override public void onInstallResult(final boolean ok, final String message) {
-                                                runOnUiThread(new Runnable() {
-                                                    @Override public void run() {
-                                                        if (cancelled) return;
-                                                        if (ok) {
-                                                            done++;
-                                                            startNext();
-                                                        } else {
-                                                            fail("لم يكتمل التثبيت", "قد تكون ألغيت نافذة أندرويد. أعد المحاولة.");
-                                                        }
-                                                    }
-                                                });
-                                            }
-                                        });
-                            } catch (Exception e) {
-                                fail("تعذّر فتح التثبيت", String.valueOf(e.getMessage()));
-                            }
-                        }
+                        @Override public void run() { handToInstaller(it); }
                     });
                 } catch (Exception e) {
                     String msg = String.valueOf(e.getMessage());
@@ -261,7 +261,9 @@ public class UpdateActivity extends Activity {
 
     private void renderRunning() {
         body.removeAllViews();
-        subtitle.setText("جارٍ تحديث تطبيق واحد");
+        if (waitingForInstaller) subtitle.setText("أكمل التثبيت في نافذة أندرويد");
+        else subtitle.setText(done == 0 && total == 1 && current != null && !current.installed
+                ? "جارٍ تثبيت التطبيق" : "جارٍ تحديث تطبيق واحد");
         if (current == null) return;
 
         LinearLayout card = Ui.card(this, 15, Color.WHITE);
@@ -277,7 +279,8 @@ public class UpdateActivity extends Activity {
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         mp.setMargins(Ui.dp(this, 11), 0, Ui.dp(this, 11), 0);
         meta.addView(Ui.text(this, current.app.name, 16f, Ui.INK, true));
-        String line = "من " + current.installedName + " إلى " + current.release.version;
+        String line = (current.installed ? "من " + current.installedName + " إلى " : "تثبيت ")
+                + current.release.version;
         if (bytesTotal > 0) line += " · " + Fmt.bytes(bytesDone) + " من " + Fmt.bytes(bytesTotal);
         TextView sub = Ui.text(this, line, 11.5f, Ui.SUB, false);
         LinearLayout.LayoutParams sp = Ui.matchWrap();
@@ -318,7 +321,7 @@ public class UpdateActivity extends Activity {
                 LinearLayout.LayoutParams mp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 mp2.setMargins(Ui.dp(this, 11), 0, Ui.dp(this, 11), 0);
                 m2.addView(Ui.text(this, it.app.name, 15.5f, Ui.INK, true));
-                m2.addView(Ui.text(this, "من " + it.installedName + " إلى " + it.release.version
+                m2.addView(Ui.text(this, (it.installed ? "من " + it.installedName + " إلى " : "تثبيت ") + it.release.version
                         + (it.release.size > 0 ? " · " + Fmt.bytes(it.release.size) : ""), 11.5f, Ui.SUB, false));
                 row.addView(m2, mp2);
                 row.addView(Ui.pill(this, "في الانتظار", 0xFFEFF1F4, Ui.FAINT));
@@ -359,9 +362,91 @@ public class UpdateActivity extends Activity {
         return row;
     }
 
+    /** He cancelled in Android's window: that is a cancel, not a failure. */
+    private void renderCancelled(final Store.Item it) {
+        body.removeAllViews();
+        subtitle.setText("أُلغي التثبيت");
+        LinearLayout wrap = Ui.v(this);
+        wrap.setGravity(Gravity.CENTER);
+        wrap.setPadding(0, Ui.dp(this, 40), 0, 0);
+
+        FrameLayout circle = new FrameLayout(this);
+        circle.setBackground(Ui.shape(0xFFEFF1F4, 48, this));
+        circle.addView(new Glyph(this, "close", Ui.FAINT, Ui.dp(this, 40)), center());
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96));
+        cp.gravity = Gravity.CENTER_HORIZONTAL;
+        wrap.addView(circle, cp);
+
+        TextView title = Ui.text(this, "أُلغي تثبيت " + it.app.name, 20, Ui.INK, true);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tp = Ui.matchWrap();
+        tp.topMargin = Ui.dp(this, 18);
+        wrap.addView(title, tp);
+
+        TextView sub = Ui.text(this, "بقيت نسختك كما هي، ولم يتغيّر شيء.", 12.5f, Ui.MUTED, false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sp = Ui.matchWrap();
+        sp.topMargin = Ui.dp(this, 8);
+        wrap.addView(sub, sp);
+
+        TextView again = Ui.button(this, "إعادة المحاولة", Ui.PRIMARY, Color.WHITE, true);
+        LinearLayout.LayoutParams ap = Ui.matchWrap();
+        ap.topMargin = Ui.dp(this, 22);
+        wrap.addView(again, ap);
+        again.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { handToInstaller(it); }
+        });
+
+        TextView later = Ui.button(this, "لاحقا", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+        LinearLayout.LayoutParams lp = Ui.matchWrap();
+        lp.topMargin = Ui.dp(this, 8);
+        wrap.addView(later, lp);
+        later.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        });
+        body.addView(wrap);
+    }
+
+    /** Nothing was installed: say that plainly, never «تم». */
+    private void renderNothing() {
+        body.removeAllViews();
+        subtitle.setText("لا شيء للتثبيت");
+        LinearLayout wrap = Ui.v(this);
+        wrap.setGravity(Gravity.CENTER);
+        wrap.setPadding(0, Ui.dp(this, 40), 0, 0);
+
+        FrameLayout circle = new FrameLayout(this);
+        circle.setBackground(Ui.shape(0xFFEFF1F4, 48, this));
+        circle.addView(new Glyph(this, "download", Ui.FAINT, Ui.dp(this, 40)), center());
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96));
+        cp.gravity = Gravity.CENTER_HORIZONTAL;
+        wrap.addView(circle, cp);
+
+        TextView title = Ui.text(this, "لا يوجد ما يُثبَّت", 22, Ui.INK, true);
+        title.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tp = Ui.matchWrap();
+        tp.topMargin = Ui.dp(this, 18);
+        wrap.addView(title, tp);
+
+        TextView sub = Ui.text(this, "لم يُنزَّل أي ملف ولم يتغيّر شيء على هاتفك.", 12.5f, Ui.MUTED, false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sp = Ui.matchWrap();
+        sp.topMargin = Ui.dp(this, 8);
+        wrap.addView(sub, sp);
+
+        TextView ok = Ui.button(this, "حسنًا", Ui.PRIMARY, Color.WHITE, true);
+        LinearLayout.LayoutParams op = Ui.matchWrap();
+        op.topMargin = Ui.dp(this, 26);
+        wrap.addView(ok, op);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        });
+        body.addView(wrap);
+    }
+
     private void renderSuccess() {
         body.removeAllViews();
-        subtitle.setText("انتهى التحديث");
+        subtitle.setText("انتهى التثبيت");
         LinearLayout wrap = Ui.v(this);
         wrap.setGravity(Gravity.CENTER);
         wrap.setPadding(0, Ui.dp(this, 40), 0, 0);
@@ -373,13 +458,13 @@ public class UpdateActivity extends Activity {
         cp.gravity = Gravity.CENTER_HORIZONTAL;
         wrap.addView(circle, cp);
 
-        TextView title = Ui.text(this, done > 0 ? "تم تحديث " + done + " تطبيق" : "لا تحديثات", 22, Ui.INK, true);
+        TextView title = Ui.text(this, "تم تثبيت " + done + (done == 1 ? " تطبيق" : " تطبيقات"), 22, Ui.INK, true);
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = Ui.matchWrap();
         tp.topMargin = Ui.dp(this, 18);
         wrap.addView(title, tp);
 
-        TextView sub = Ui.text(this, done > 0 ? "بياناتك كما هي" : "كل تطبيقاتك على آخر إصدار", 12.5f, Ui.MUTED, false);
+        TextView sub = Ui.text(this, "بياناتك كما هي", 12.5f, Ui.MUTED, false);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sp = Ui.matchWrap();
         sp.topMargin = Ui.dp(this, 8);
@@ -468,6 +553,7 @@ public class UpdateActivity extends Activity {
     }
 
     private void renderPermission() {
+        pendingPermission = true;
         body.removeAllViews();
         subtitle.setText("يحتاج صلاحية واحدة");
         LinearLayout card = Ui.card(this, 15, Color.WHITE);
@@ -497,13 +583,73 @@ public class UpdateActivity extends Activity {
         });
     }
 
+    /** Hands the verified file to Android's installer, or to the setting that allows it. */
+    private void handToInstaller(final Store.Item it) {
+        if (cancelled || readyApk == null) return;
+        if (!Updater.canInstall(this)) {
+            pendingPermission = true;
+            renderPermission();
+            return;
+        }
+        pendingPermission = false;
+        try {
+            Updater.startInstall(this, readyApk, it.app.pkg, new Updater.InstallStatus() {
+                @Override public void onStatus(final int status, final String message) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { onInstallStatus(it, status, message); }
+                    });
+                }
+            });
+            waitingForInstaller = true;
+            renderRunning();
+        } catch (Exception e) {
+            waitingForInstaller = false;
+            fail("تعذّر بدء التثبيت", String.valueOf(e.getMessage()));
+        }
+    }
+
+    /** What Android's installer said. Nothing is claimed before this arrives. */
+    private void onInstallStatus(Store.Item it, int status, String message) {
+        if (cancelled) return;
+        switch (status) {
+            case PackageInstaller.STATUS_PENDING_USER_ACTION:
+                waitingForInstaller = true;
+                renderRunning();
+                return;
+            case PackageInstaller.STATUS_SUCCESS:
+                done++;
+                waitingForInstaller = false;
+                readyApk = null;
+                current = null;
+                startNext();
+                return;
+            case PackageInstaller.STATUS_FAILURE_ABORTED:
+                waitingForInstaller = false;
+                renderCancelled(it);
+                return;
+            default:
+                waitingForInstaller = false;
+                fail("لم يكتمل التثبيت",
+                        message == null || message.isEmpty() ? "رفض أندرويد تثبيت الملف."
+                                : "رفض أندرويد الملف: " + message);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        if (total > 0 && !finished && failure == null && current == null
-                && getPackageManager().canRequestPackageInstalls()) {
-            startNext();
+        if (finished || failure != null || waitingForInstaller) return;
+        if (pendingPermission) {
+            if (!Updater.canInstall(this)) return;
+            pendingPermission = false;
+            if (current != null && readyApk != null) {
+                handToInstaller(current);
+            } else if (current == null) {
+                startNext();
+            }
+            return;
         }
+        if (total > 0 && current == null && Updater.canInstall(this)) startNext();
     }
 
     /** The thin progress bar. */

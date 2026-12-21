@@ -127,7 +127,8 @@ public class DetailActivity extends Activity {
             content.addView(action, cardParams(7));
             action.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    startActivity(new Intent(DetailActivity.this, UpdateActivity.class));
+                    startActivity(new Intent(DetailActivity.this, UpdateActivity.class)
+                            .putExtra(UpdateActivity.EXTRA_PKG, item.app.pkg));
                 }
             });
         }
@@ -260,7 +261,8 @@ public class DetailActivity extends Activity {
         LinearLayout card = Ui.card(this, 15, Color.WHITE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
         addInfo(card, item.hasUpdate() ? "المثبت" : "الإصدار",
-                item.installed ? item.installedName : "غير مثبت", Ui.INK, false);
+                item.installed ? item.installedName
+                        : (item.installedUnreadable ? "تعذّر القراءة" : "غير مثبت"), Ui.INK, false);
         // The name he reads and the code the phone actually compares, side by side.
         if (item.installed) addInfo(card, "رمز الإصدار", String.valueOf(item.installedCode), Ui.INK, false);
         if (item.hasUpdate()) {
@@ -287,26 +289,10 @@ public class DetailActivity extends Activity {
         card.addView(row, Ui.matchWrap());
     }
 
-    /** The release body, with the boilerplate our own uploads leave behind dropped. */
+    /** Curated for him, never the release body. An unknown version shows nothing. */
     private String whatsNewText() {
         if (item.release == null) return "";
-        String[] lines = item.release.notes.replace("\r", "").split("\n");
-        StringBuilder sb = new StringBuilder();
-        int taken = 0;
-        for (String l : lines) {
-            String t = l.trim();
-            if (t.isEmpty() || t.startsWith("#")) continue;
-            t = t.replaceFirst("^[-*·]\\s*", "").trim();
-            if (t.isEmpty()) continue;
-            String low = t.toLowerCase();
-            if (low.startsWith("signed apk") || low.startsWith("full apk") || low.startsWith("release apk")) continue;
-            if (low.startsWith("com.temzit.") || low.startsWith("package ")) continue;
-            if (low.matches("^\\(?com\\.temzit\\.[a-z0-9._]+[^)]*\\)?$")) continue;
-            if (sb.length() > 0) sb.append("\n");
-            sb.append("· ").append(t);
-            if (++taken >= 4) break;
-        }
-        return sb.toString();
+        return Changelog.forRelease(item.app.pkg, item.release.version);
     }
 
     private View notesCard(String text) {

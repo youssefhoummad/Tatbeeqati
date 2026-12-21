@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.temzit.store"
-    android:versionCode="19"
-    android:versionName="1.18">
+    android:versionCode="22"
+    android:versionName="1.21">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The store has to read the installed version of every app in its own list. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <queries>
+        <package android:name="com.temzit.store" />
         <package android:name="com.temzit.books" />
         <package android:name="com.temzit.adan" />
+        <package android:name="com.yousef.quran" />
         <package android:name="com.temzit.notes" />
         <package android:name="com.temzit.gallery" />
         <package android:name="com.temzit.vault" />
@@ -52,5 +56,11 @@
         <activity android:name=".FirstRunActivity" android:exported="false" android:screenOrientation="portrait" />
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.temzit.store.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

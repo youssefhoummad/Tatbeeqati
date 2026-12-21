@@ -360,6 +360,8 @@ public class MainActivity extends Activity {
             row.addView(Ui.pill(this, "محدّث", Ui.OK_TINT, Ui.OK));
         } else if (it.app.localOnly() && it.installed) {
             row.addView(Ui.pill(this, "مثبت", Ui.OK_TINT, Ui.OK));
+        } else if (it.installedUnreadable) {
+            row.addView(Ui.pill(this, "تعذّر القراءة", 0xFFEFF1F4, Ui.FAINT));
         } else if (!it.installed) {
             row.addView(Ui.pill(this, "غير مثبت", 0xFFEFF1F4, Ui.FAINT));
         } else {
@@ -378,6 +380,10 @@ public class MainActivity extends Activity {
 
     private String subtitleFor(Store.Item it) {
         if (it.app.localOnly() && it.installed) return "الإصدار " + it.installedName;
+        if (it.installedUnreadable) {
+            return it.release != null ? "تعذّر قراءة النسخة المثبتة · الأحدث " + it.release.version
+                    : "تعذّر قراءة النسخة المثبتة";
+        }
         String prefix = it.installed ? "الإصدار " + it.installedName : "غير مثبت";
         if (it.error != null) return prefix + " · " + it.problemText()
                 + (it.release != null ? " آخر إصدار معروف: " + it.release.version + "." : "")

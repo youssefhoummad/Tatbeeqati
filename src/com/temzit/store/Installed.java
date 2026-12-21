@@ -31,6 +31,21 @@ public final class Installed {
         }
     }
 
+    /**
+     * False when the system may be hiding packages from this app: a package that exists but is
+     * filtered out answers exactly like a package that is not installed, so a failed lookup is
+     * not proof of absence until this is true.
+     */
+    public static boolean seesEveryPackage(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return true;
+        try {
+            return c.checkSelfPermission("android.permission.QUERY_ALL_PACKAGES")
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static String signatureOf(Context c, String pkg) {
         try {
             PackageManager pm = c.getPackageManager();

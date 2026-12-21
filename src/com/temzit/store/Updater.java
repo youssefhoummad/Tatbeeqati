@@ -5,8 +5,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.net.Uri;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,15 +18,52 @@ import java.net.URL;
 /** Downloads an update, checks it, and hands it to Android's installer. */
 public final class Updater {
 
+    public static final String APK_MIME = "application/vnd.android.package-archive";
+
     public interface Progress {
         void onProgress(int percent, long done, long total);
     }
 
-    public interface Result {
-        void onInstallResult(boolean ok, String message);
+    /** The installer's own verdict, exactly as Android reports it. */
+    public interface InstallStatus {
+        void onStatus(int status, String message);
     }
 
-    static Result listener;
+    private static InstallStatus statusListener;
+
+    static void deliverStatus(int status, String message) {
+        InstallStatus l = statusListener;
+        if (l != null) l.onStatus(status, message);
+    }
+
+    /**
+     * Streams the file into a PackageInstaller session and commits it. Android answers with
+     * STATUS_PENDING_USER_ACTION while its installer window is up, then with the real outcome,
+     * so the screen never has to guess or time out.
+     */
+    public static void startInstall(Context c, File apk, String pkg, InstallStatus listener) throws Exception {
+        statusListener = listener;
+        PackageInstaller installer = c.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(pkg);
+        int id = installer.createSession(params);
+        PackageInstaller.Session session = installer.openSession(id);
+        InputStream in = new FileInputStream(apk);
+        OutputStream out = session.openWrite("base.apk", 0, apk.length());
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        session.fsync(out);
+        in.close();
+        out.close();
+        Intent callback = new Intent(c, InstallReceiver.class).setAction(InstallReceiver.ACTION);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (android.os.Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+        PendingIntent pending = PendingIntent.getBroadcast(c, id, callback, flags);
+        session.commit(pending.getIntentSender());
+        session.close();
+    }
 
     public static File download(Context c, Feed.Release r, Progress p) throws Exception {
         File dir = new File(c.getCacheDir(), "updates");
@@ -67,48 +106,56 @@ public final class Updater {
         return out;
     }
 
-    /** Returns an Arabic reason when the file must not be installed, else null. */
+    /**
+     * Everything that must hold before the file is offered to the installer.
+     * Returns an Arabic reason when it must not be installed, else null.
+     *
+     * installed is null when the app is not on the phone at all: then there is no version to beat
+     * and no key to match, and only the file itself has to be sound.
+     */
     public static String check(Context c, File apk, Catalog.App app, Installed.Info installed) {
         PackageInfo ai = Installed.archiveInfo(c, apk.getPath());
         if (ai == null) return "الملف غير صالح";
         if (!app.pkg.equals(ai.packageName)) return "الملف لا يخص هذا التطبيق";
-        int code = (int) (android.os.Build.VERSION.SDK_INT >= 28 ? ai.getLongVersionCode() : ai.versionCode);
-        if (installed != null && code <= installed.versionCode) return "الملف ليس أحدث من نسختك";
         String sigApk = Installed.signatureOfArchive(c, apk.getPath());
-        if (installed != null && !installed.signature.isEmpty() && !sigApk.isEmpty()
-                && !installed.signature.equals(sigApk)) {
-            return "التوقيع مختلف";
+        if (sigApk.isEmpty()) return "الملف غير موقّع";
+        if (installed != null) {
+            int code = (int) (android.os.Build.VERSION.SDK_INT >= 28 ? ai.getLongVersionCode() : ai.versionCode);
+            if (code <= installed.versionCode) return "الملف ليس أحدث من نسختك";
+            if (!installed.signature.isEmpty() && !installed.signature.equals(sigApk)) return "التوقيع مختلف";
         }
         return null;
     }
 
-    public static void install(Context c, File apk, Result r) throws Exception {
-        listener = r;
-        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams params =
-                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        int id = pi.createSession(params);
-        PackageInstaller.Session session = pi.openSession(id);
-        InputStream in = new java.io.FileInputStream(apk);
-        OutputStream out = session.openWrite("base.apk", 0, apk.length());
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        session.fsync(out);
-        in.close();
-        out.close();
-        Intent callback = new Intent(c, InstallReceiver.class).setAction(InstallReceiver.ACTION);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (android.os.Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent pending = PendingIntent.getBroadcast(c, id, callback, flags);
-        session.commit(pending.getIntentSender());
-        session.close();
+    /** True when Android will let this app hand an APK to the installer at all. */
+    public static boolean canInstall(Context c) {
+        try {
+            return c.getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
-    static void deliver(boolean ok, String message) {
-        Result r = listener;
-        listener = null;
-        if (r != null) r.onInstallResult(ok, message);
+    /** The intent that hands this file to Android's installer, before anyone checks it resolves. */
+    public static Intent viewIntent(File apk) {
+        Uri uri = ApkProvider.uriFor(apk);
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(uri, APK_MIME);
+        // No FLAG_ACTIVITY_NEW_TASK here: an activity started for a result in a new task comes
+        // straight back as RESULT_CANCELED, which is what made the installer look like it never opened.
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return i;
+    }
+
+    /** The same intent, or null when nothing on this device can take it. */
+    public static Intent installerIntent(Context c, File apk) {
+        Intent i = viewIntent(apk);
+        try {
+            if (c.getPackageManager().resolveActivity(i, 0) == null) return null;
+        } catch (Throwable t) {
+            return null;
+        }
+        return i;
     }
 
     private Updater() {}
