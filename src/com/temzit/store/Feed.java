@@ -76,15 +76,23 @@ public final class Feed {
         }
     }
 
+    /** What the last response said about the hour's budget; -1 until a header has been read. */
+    public static volatile int limitRemaining = -1;
+    public static volatile long limitReset = 0L;
+
     public static String get(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setConnectTimeout(7000);
             c.setReadTimeout(10000);
             c.setRequestProperty("Accept", "application/vnd.github+json");
-            c.setRequestProperty("User-Agent", "Tatbeeqati/1.13");
+            c.setRequestProperty("User-Agent", "Tatbeeqati/1.23");
             c.setInstanceFollowRedirects(true);
             int code = c.getResponseCode();
+            String left = c.getHeaderField("X-RateLimit-Remaining");
+            String resetAt = c.getHeaderField("X-RateLimit-Reset");
+            try { if (left != null) limitRemaining = Integer.parseInt(left.trim()); } catch (NumberFormatException ignored) { }
+            try { if (resetAt != null) limitReset = Long.parseLong(resetAt.trim()) * 1000L; } catch (NumberFormatException ignored) { }
             String retry = c.getHeaderField("Retry-After");
             boolean exhausted = "0".equals(c.getHeaderField("X-RateLimit-Remaining"));
             boolean secondaryLimit = false;

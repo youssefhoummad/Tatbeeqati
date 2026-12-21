@@ -271,6 +271,16 @@ public class MainActivity extends Activity {
         sp.topMargin = Ui.dp(this, 8);
         card.addView(sub, sp);
 
+        long limitedUntil = Store.limitUntil(this);
+        if (limitedUntil > System.currentTimeMillis()) {
+            String at = android.text.format.DateFormat.getTimeFormat(this)
+                    .format(new java.util.Date(limitedUntil));
+            TextView limit = Ui.text(this, "تجاوزنا حد غيتهاب مؤقتا، الفحص الجاي بعد " + at + ".", 11.5f, Ui.WARN, false);
+            LinearLayout.LayoutParams lp = Ui.matchWrap();
+            lp.topMargin = Ui.dp(this, 8);
+            card.addView(limit, lp);
+        }
+
         TextView action = Ui.button(this, updates > 0 ? "تحديث الكل" : "فحص الآن",
                 updates > 0 ? Ui.PRIMARY : 0xFFE1EFE7, updates > 0 ? Color.WHITE : Ui.OK, true);
         LinearLayout.LayoutParams ap = Ui.matchWrap();
@@ -387,7 +397,18 @@ public class MainActivity extends Activity {
         return row;
     }
 
+    /** The answer stays on screen with the age it really has, so it never reads as fresh. */
     private String subtitleFor(Store.Item it) {
+        String base = subtitleBase(it);
+        if (!it.app.localOnly() && it.error == null && it.checkedAt > 0
+                && System.currentTimeMillis() - it.checkedAt > Store.interval()) {
+            // Kept on one piece, so a narrow row moves the whole age to its own line.
+            base = base + " · قبل\u00A0" + Fmt.agoShort(it.checkedAt).replace(" ", "\u00A0");
+        }
+        return base;
+    }
+
+    private String subtitleBase(Store.Item it) {
         if (it.app.localOnly() && it.installed) return "الإصدار " + it.installedName;
         if (it.installedUnreadable) {
             return it.release != null ? "تعذّر قراءة النسخة المثبتة · الأحدث " + it.release.version

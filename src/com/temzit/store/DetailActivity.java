@@ -233,13 +233,18 @@ public class DetailActivity extends Activity {
     }
 
     private String noteText() {
-        if (item.hasUpdate()) return "التحديث يحافظ على بياناتك لأنه يحمل التوقيع نفسه.";
+        String age = "";
+        if (item.error == null && item.checkedAt > 0
+                && System.currentTimeMillis() - item.checkedAt > Store.interval()) {
+            age = " آخر فحص قبل " + Fmt.agoShort(item.checkedAt) + ".";
+        }
+        if (item.hasUpdate()) return "التحديث يحافظ على بياناتك لأنه يحمل التوقيع نفسه." + age;
         if (item.error != null) return item.problemText()
                 + (item.release != null ? " آخر إصدار معروف: " + item.release.version + "." : "")
                 + (item.nextRequest() > System.currentTimeMillis() ? " " + item.waitText(this) : "");
         if (!item.checked) return "لم يُفحص مصدر التطبيق بعد.";
-        if (item.noRelease()) return "لا يوجد إصدار منشور بعد يتضمن ملف APK لهذا التطبيق.";
-        return item.installed ? "أنت على آخر إصدار منشور." : "يتوفر إصدار للتثبيت.";
+        if (item.noRelease()) return "لا يوجد إصدار منشور بعد يتضمن ملف APK لهذا التطبيق." + age;
+        return (item.installed ? "أنت على آخر إصدار منشور." : "يتوفر إصدار للتثبيت.") + age;
     }
 
     private LinearLayout.LayoutParams cardParams(int bottomDp) {

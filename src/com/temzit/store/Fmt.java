@@ -39,6 +39,16 @@ public final class Fmt {
         return "قبل " + d + " أيام";
     }
 
+    /** The same age, short enough to sit at the end of a row's line. */
+    public static String agoShort(long millis) {
+        if (millis <= 0) return "لم يُفحص";
+        long s = (System.currentTimeMillis() - millis) / 1000;
+        if (s < 60) return "الآن";
+        if (s < 3600) return (s / 60) + " د";
+        if (s < 86400) return (s / 3600) + " س";
+        return (s / 86400) + " ي";
+    }
+
     private static final String[] MONTHS = {"يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
             "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"};
 
