@@ -43,36 +43,7 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
 
-        scroll = new ScrollView(this) {
-            private float startX, startY;
-            private boolean atTop;
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        atTop = !canScrollVertically(-1);
-                        startX = event.getX(); startY = event.getY();
-                        break;
-                    case android.view.MotionEvent.ACTION_POINTER_DOWN:
-                    case android.view.MotionEvent.ACTION_CANCEL:
-                        atTop = false;
-                        break;
-                    case android.view.MotionEvent.ACTION_UP:
-                        float dy = event.getY() - startY, dx = Math.abs(event.getX() - startX);
-                        if (atTop && dy > Ui.dp(MainActivity.this, 60) && dy > dx * 1.5f) {
-                            atTop = false;
-                            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
-                            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(cancel);
-                            cancel.recycle();
-                            refresh();
-                            return true;
-                        }
-                        atTop = false;
-                        break;
-                }
-                return super.dispatchTouchEvent(event);
-            }
-        };
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -264,7 +235,7 @@ public class MainActivity extends Activity {
                 names.append(it.app.name);
             }
         } else {
-            names.append(busy ? "جارٍ التحقق من الإصدارات المنشورة." : incomplete ? "اسحب القائمة للأسفل أو اضغط على فحص الآن." : "لا يوجد إصدار أحدث الآن");
+            names.append(busy ? "جارٍ التحقق من الإصدارات المنشورة." : incomplete ? "اضغط على فحص الآن." : "لا يوجد إصدار أحدث الآن");
         }
         TextView sub = Ui.text(this, names.toString(), 12f, Ui.MUTED, false);
         LinearLayout.LayoutParams sp = Ui.matchWrap();
