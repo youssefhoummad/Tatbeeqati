@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
 import java.util.List;
 
 /** One app: what is installed, what is published, and the update button. */
@@ -20,6 +21,16 @@ public class DetailActivity extends Activity {
 
     private Store.Item item;
     private boolean retrying;
+    /** The copy of this app's APK kept on the phone, if any. */
+    private Saved.Entry saved;
+    private boolean saving;
+    private int savePercent;
+    private String saveError;
+    private boolean installing;
+    /** He pressed install before Android had been told this app may install packages. */
+    private boolean needsPermission;
+    private UpdateActivity.Bar saveBar;
+    private android.widget.TextView saveLabel;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -51,6 +62,7 @@ public class DetailActivity extends Activity {
     }
 
     private void build() {
+        saved = Saved.find(this, item.app.pkg);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -159,6 +171,8 @@ public class DetailActivity extends Activity {
             LinearLayout.LayoutParams np = Ui.matchWrap();
             np.topMargin = Ui.dp(this, 10);
             content.addView(note, np);
+
+            addSavedSection(content);
 
             TextView source = Ui.text(this, "github.com/youssefhoummad/" + item.app.repo, 11.5f, Ui.PRIMARY, false);
             source.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -309,5 +323,218 @@ public class DetailActivity extends Activity {
         p.topMargin = Ui.dp(this, 8);
         card.addView(body, p);
         return card;
+    }
+
+    /** The copy kept on the phone: its state, and what he can do with it. */
+    private void addSavedSection(LinearLayout content) {
+        boolean kept = saved != null && saved.present();
+        String newer = newerRelease();
+
+        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
+        LinearLayout top = Ui.h(this);
+        top.addView(Ui.text(this, "نسخة محفوظة على الهاتف", 14f, Ui.INK, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (kept) top.addView(Ui.pill(this, "محفوظة", Ui.OK_TINT, Ui.OK));
+        card.addView(top);
+
+        if (saving) {
+            saveLabel = Ui.text(this, "جارٍ الحفظ… " + savePercent + "%", 12.5f, Ui.SUB, false);
+            LinearLayout.LayoutParams lp = Ui.matchWrap();
+            lp.topMargin = Ui.dp(this, 10);
+            card.addView(saveLabel, lp);
+            saveBar = new UpdateActivity.Bar(this);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, Ui.dp(this, 5)));
+            bp.topMargin = Ui.dp(this, 10);
+            card.addView(saveBar, bp);
+            saveBar.setProgress(savePercent / 100f);
+        } else if (kept) {
+            addInfo(card, "الإصدار", saved.version, Ui.INK, true);
+            addInfo(card, "الحجم", Fmt.bytes(saved.size), Ui.INK, false);
+            addInfo(card, "تاريخ الحفظ", Fmt.dateOf(saved.savedAt), Ui.INK, false);
+            if (newer != null) {
+                TextView warn = Ui.text(this, "محفوظة " + saved.version + "، الأحدث " + newer, 12.5f, Ui.WARN, false);
+                LinearLayout.LayoutParams wp = Ui.matchWrap();
+                wp.topMargin = Ui.dp(this, 10);
+                card.addView(warn, wp);
+            }
+        } else {
+            TextView t = Ui.text(this, item.release == null
+                            ? "لا يوجد إصدار منشور بعد، فلا شيء يُحفظ."
+                            : "يحفظ ملف التثبيت على الهاتف، فتُثبّت التطبيق بلا إنترنت.",
+                    12.5f, 0xFF3A4653, false);
+            t.setLineSpacing(Ui.dp(this, 4), 1f);
+            LinearLayout.LayoutParams tp = Ui.matchWrap();
+            tp.topMargin = Ui.dp(this, 8);
+            card.addView(t, tp);
+        }
+        if (saveError != null) {
+            TextView err = Ui.text(this, saveError, 12f, Ui.DANGER, false);
+            err.setLineSpacing(Ui.dp(this, 3), 1f);
+            LinearLayout.LayoutParams ep = Ui.matchWrap();
+            ep.topMargin = Ui.dp(this, 10);
+            card.addView(err, ep);
+        }
+        LinearLayout.LayoutParams cp = cardParams(10);
+        cp.topMargin = Ui.dp(this, 12);
+        content.addView(card, cp);
+
+        if (needsPermission) {
+            TextView ask = Ui.text(this, "اسمح بتثبيت التطبيقات من تطبيقاتي مرة واحدة من الإعدادات.", 12f, Ui.WARN, false);
+            LinearLayout.LayoutParams ap = Ui.matchWrap();
+            ap.topMargin = Ui.dp(this, 2);
+            content.addView(ask, ap);
+            TextView go = Ui.button(this, "فتح الإعدادات", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+            LinearLayout.LayoutParams gp = cardParams(8);
+            gp.topMargin = Ui.dp(this, 8);
+            content.addView(go, gp);
+            go.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName())));
+                }
+            });
+        }
+
+        if (saving) return;
+
+        if (kept) {
+            TextView install = Ui.button(this, installing ? "جارٍ التثبيت…" : "تنصيب النسخة المحفوظة",
+                    Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+            install.setEnabled(!installing);
+            content.addView(install, cardParams(8));
+            install.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { installSaved(); }
+            });
+            if (newer != null) {
+                TextView again = Ui.button(this, "حفظ الأحدث (" + newer + ")", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+                content.addView(again, cardParams(8));
+                again.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { saveCopy(); }
+                });
+            }
+            TextView del = Ui.button(this, "حذف النسخة المحفوظة", Ui.DANGER_TINT, Ui.DANGER, true);
+            content.addView(del);
+            del.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { deleteSaved(); }
+            });
+        } else if (item.release != null) {
+            TextView save = Ui.button(this, "حفظ نسخة للتنصيب بلا إنترنت", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+            content.addView(save);
+            save.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { saveCopy(); }
+            });
+        }
+    }
+
+    /** The newest published version, when it is newer than the copy kept here. */
+    private String newerRelease() {
+        if (saved == null || !saved.present() || item.release == null) return null;
+        if (item.release.version.isEmpty()) return null;
+        return Feed.compare(item.release.version, saved.version) > 0 ? item.release.version : null;
+    }
+
+    /** Downloads this app's published APK and keeps it on the phone. */
+    private void saveCopy() {
+        if (saving || item.release == null) return;
+        final Feed.Release rel = item.release;
+        final String pkg = item.app.pkg;
+        saving = true;
+        savePercent = 0;
+        saveError = null;
+        build();
+        final android.content.Context ctx = getApplicationContext();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    File apk = Updater.download(ctx, rel, new Updater.Progress() {
+                        @Override public void onProgress(final int percent, long done, long total) {
+                            runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    if (!saving) return;
+                                    savePercent = percent;
+                                    if (saveBar != null) saveBar.setProgress(percent / 100f);
+                                    if (saveLabel != null) saveLabel.setText("جارٍ الحفظ… " + percent + "%");
+                                }
+                            });
+                        }
+                    });
+                    Installed.Info inst = Installed.info(ctx, pkg);
+                    String problem = Updater.check(ctx, apk, item.app, inst);
+                    // The copy may be the version he already has: only the file itself must be sound.
+                    if (problem != null && !problem.contains("أحدث")) throw new Exception(problem);
+                    Saved.Entry kept = Saved.keep(ctx, pkg, apk, rel.version);
+                    apk.delete();
+                    saved = kept;
+                    saving = false;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { if (!isFinishing() && !isDestroyed()) build(); }
+                    });
+                } catch (Exception e) {
+                    saving = false;
+                    saveError = saveProblem(String.valueOf(e.getMessage()));
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { if (!isFinishing() && !isDestroyed()) build(); }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    private String saveProblem(String message) {
+        if (message == null) return "تعذّر حفظ النسخة. تحقق من الاتصال وأعد المحاولة.";
+        if (message.startsWith("incomplete") || message.startsWith("size")) return "نزل الملف ناقصا. أعد المحاولة على شبكة مستقرة.";
+        if (message.contains("التوقيع")) return "الملف المنشور موقّع بمفتاح مختلف، فلن يُثبّت فوق نسختك.";
+        if (message.contains("الملف غير صالح")) return "الملف المنشور غير صالح.";
+        if (message.contains("لا يخص")) return "الملف المنشور لا يخص هذا التطبيق.";
+        return "تعذّر حفظ النسخة. تحقق من الاتصال وأعد المحاولة.";
+    }
+
+    /** Installs the copy kept here, with no network at all. */
+    private void installSaved() {
+        if (installing) return;
+        if (saved == null || !saved.present()) return;
+        if (!Updater.canInstall(this)) {
+            needsPermission = true;
+            build();
+            return;
+        }
+        needsPermission = false;
+        try {
+            Updater.startInstall(this, saved.file, item.app.pkg, new Updater.InstallStatus() {
+                @Override public void onStatus(final int status, final String message) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { onSavedStatus(status, message); }
+                    });
+                }
+            });
+            installing = true;
+            build();
+        } catch (Exception e) {
+            installing = false;
+            saveError = "تعذّر بدء التثبيت.";
+            build();
+        }
+    }
+
+    private void onSavedStatus(int status, String message) {
+        if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) return;
+        installing = false;
+        if (status == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            android.widget.Toast.makeText(this, "تم التثبيت من النسخة المحفوظة.", android.widget.Toast.LENGTH_LONG).show();
+        } else if (status != android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED) {
+            android.widget.Toast.makeText(this,
+                    message == null || message.isEmpty() ? "لم يكتمل التثبيت." : "لم يكتمل التثبيت: " + message,
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+        if (!isFinishing() && !isDestroyed()) build();
+    }
+
+    private void deleteSaved() {
+        Saved.remove(getApplicationContext(), item.app.pkg);
+        saved = null;
+        saveError = null;
+        needsPermission = false;
+        build();
     }
 }

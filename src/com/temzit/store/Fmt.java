@@ -66,5 +66,14 @@ public final class Fmt {
         }
     }
 
+    /** The same wording for a moment the store recorded itself, in milliseconds. */
+    public static String dateOf(long millis) {
+        if (millis <= 0) return "";
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        return c.get(java.util.Calendar.DAY_OF_MONTH) + " " + MONTHS[c.get(java.util.Calendar.MONTH)]
+                + " " + c.get(java.util.Calendar.YEAR);
+    }
+
     private Fmt() {}
 }
