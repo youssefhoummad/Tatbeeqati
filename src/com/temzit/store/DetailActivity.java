@@ -145,15 +145,14 @@ public class DetailActivity extends Activity {
         }
 
         if (!item.app.localOnly()) {
-            // «No release» is re-checked on demand too: a repository can publish at any moment.
-            if (item.error != null || !item.checked || item.noRelease()) {
-                TextView retry = Ui.button(this, retrying ? "جارٍ الفحص…" : "إعادة الفحص", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
-                retry.setEnabled(!retrying);
-                retry.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) { retrySource(); }
-                });
-                content.addView(retry, cardParams(10));
-            }
+            // Always there: he checks this app himself instead of waiting for a scan, and the
+            // answer he gets is a live one, not what the store remembered.
+            TextView check = Ui.button(this, retrying ? "جارٍ البحث…" : "البحث عن التحديثات", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
+            check.setEnabled(!retrying);
+            check.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { checkNow(); }
+            });
+            content.addView(check, cardParams(10));
             TextView note = Ui.text(this, noteText(), 11.5f, Ui.SUB, false);
             note.setGravity(Gravity.CENTER);
             note.setLineSpacing(Ui.dp(this, 3), 1f);
@@ -180,18 +179,15 @@ public class DetailActivity extends Activity {
         getWindow().getDecorView().setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
     }
 
-    private void retrySource() {
+    /** One live request for this app only, past every cache and interval the scan uses. */
+    private void checkNow() {
         if (retrying) return;
-        if (item.nextRequest() > System.currentTimeMillis()) {
-            android.widget.Toast.makeText(this, item.waitText(this), android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
         retrying = true;
         build();
         final String pkg = item.app.pkg;
         new Thread(new Runnable() {
             @Override public void run() {
-                final List<Store.Item> results = Store.refresh(getApplicationContext(), pkg);
+                final List<Store.Item> results = Store.checkNow(getApplicationContext(), pkg);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         retrying = false;
@@ -238,13 +234,15 @@ public class DetailActivity extends Activity {
                 && System.currentTimeMillis() - item.checkedAt > Store.interval()) {
             age = " آخر فحص قبل " + Fmt.agoShort(item.checkedAt) + ".";
         }
-        if (item.hasUpdate()) return "التحديث يحافظ على بياناتك لأنه يحمل التوقيع نفسه." + age;
+        if (item.hasUpdate()) return "يتوفر إصدار أحدث: " + item.release.version
+                + ". التحديث يحافظ على بياناتك لأنه يحمل التوقيع نفسه." + age;
         if (item.error != null) return item.problemText()
                 + (item.release != null ? " آخر إصدار معروف: " + item.release.version + "." : "")
                 + (item.nextRequest() > System.currentTimeMillis() ? " " + item.waitText(this) : "");
         if (!item.checked) return "لم يُفحص مصدر التطبيق بعد.";
         if (item.noRelease()) return "لا يوجد إصدار منشور بعد يتضمن ملف APK لهذا التطبيق." + age;
-        return (item.installed ? "أنت على آخر إصدار منشور." : "يتوفر إصدار للتثبيت.") + age;
+        if (!item.installed) return "يتوفر إصدار للتثبيت." + age;
+        return "أنت على أحدث نسخة" + (item.release != null ? " (" + item.release.version + ")" : "") + "." + age;
     }
 
     private LinearLayout.LayoutParams cardParams(int bottomDp) {

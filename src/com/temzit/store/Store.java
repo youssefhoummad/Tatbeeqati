@@ -180,8 +180,20 @@ public final class Store {
     public static List<Item> refresh(Context c, String onlyPackage) { return refresh(c, onlyPackage, true); }
     public static List<Item> refreshIfStale(Context c) { return refresh(c, null, false); }
 
+    /**
+     * One app, asked now, whatever the store remembers: no freshness window, no per-app interval,
+     * no hourly budget held back. This is what «البحث عن التحديثات» on the app page runs, so a
+     * release published a minute ago is visible without waiting for the next scan and without a
+     * cache in the way. One request, and GitHub's own answer if it refuses.
+     */
+    public static List<Item> checkNow(Context c, String pkg) {
+        return refresh(c, pkg, true, true, new ReleaseLoader() {
+            @Override public Feed.Release load(Catalog.App app) throws Exception { return Feed.latest(app); }
+        });
+    }
+
     private static List<Item> refresh(Context c, String pkg, boolean manual) {
-        return refresh(c, pkg, manual, new ReleaseLoader() {
+        return refresh(c, pkg, manual, false, new ReleaseLoader() {
             @Override public Feed.Release load(Catalog.App app) throws Exception { return Feed.latest(app); }
         });
     }
@@ -189,20 +201,27 @@ public final class Store {
     interface ReleaseLoader { Feed.Release load(Catalog.App app) throws Exception; }
 
     static synchronized List<Item> refresh(Context c, String onlyPackage, boolean manual, final ReleaseLoader loader) {
+        return refresh(c, onlyPackage, manual, false, loader);
+    }
+
+    static synchronized List<Item> refresh(Context c, String onlyPackage, boolean manual, boolean forced,
+                                           final ReleaseLoader loader) {
         final Context ctx = c.getApplicationContext();
         List<Item> items = cached(ctx);
         final long now = System.currentTimeMillis();
         final java.util.concurrent.atomic.AtomicLong limit = new java.util.concurrent.atomic.AtomicLong(
                 prefs(ctx).getLong(KEY_BACKOFF, 0L));
         long blockedUntil = Math.max(limit.get(), limitUntil(ctx));
-        int budget = blockedUntil > now ? 0 : budgetFor(ctx);
+        // A forced single-app check spends its one request even when the hour's budget is gone:
+        // he pressed the button, so GitHub answers him, including with a rate limit of its own.
+        int budget = forced ? 1 : (blockedUntil > now ? 0 : budgetFor(ctx));
 
         List<Item> queue = new ArrayList<>();
         for (Item it : items) {
             if (it.app.localOnly() || (onlyPackage != null && !onlyPackage.equals(it.app.pkg))) continue;
-            if (it.attempted != 0 && now < it.attempted + MIN_REQUEST_INTERVAL) continue;
+            if (!forced && it.attempted != 0 && now < it.attempted + MIN_REQUEST_INTERVAL) continue;
             long fresh = (it.checked && it.release == null && it.error == null) ? NO_RELEASE_FRESHNESS : FRESHNESS;
-            if (!manual && it.error == null && it.checkedAt != 0 && now < it.checkedAt + fresh) continue;
+            if (!manual && !forced && it.error == null && it.checkedAt != 0 && now < it.checkedAt + fresh) continue;
             queue.add(it);
         }
         // The oldest answer goes first, so a short budget never starves the same app twice.
@@ -217,7 +236,7 @@ public final class Store {
             if (spent > 0 && spacingMs > 0) {
                 try { Thread.sleep(spacingMs); } catch (InterruptedException ignored) { }
             }
-            scan(ctx, it, loader, limit);
+            scan(ctx, it, loader, limit, forced);
             spent++;
             started = true;
             if (limit.get() > now) break;
@@ -235,9 +254,11 @@ public final class Store {
         return items;
     }
 
-    private static void scan(Context c, Item it, ReleaseLoader loader, java.util.concurrent.atomic.AtomicLong limit) {
+    private static void scan(Context c, Item it, ReleaseLoader loader, java.util.concurrent.atomic.AtomicLong limit,
+                             boolean forced) {
         long now = System.currentTimeMillis();
-        if (now < limit.get()) {
+        // A stored backoff is the store's own bookkeeping, not GitHub's answer to this request.
+        if (!forced && now < limit.get()) {
             if (!it.checked) it.error = "rate";
             return;
         }
