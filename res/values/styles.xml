@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F4F7</item>
+        <item name="android:statusBarColor">#F2F4F7</item>
+        <item name="android:navigationBarColor">#F2F4F7</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#2A4CD8</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="StoreHomeTheme" parent="AppTheme">
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
