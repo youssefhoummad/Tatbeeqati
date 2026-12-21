@@ -355,7 +355,16 @@ public class MainActivity extends Activity {
                     (it.previouslyHadUpdate() ? "تحديث سابق" : "محدّث سابقًا") : "غير مثبت";
             row.addView(Ui.pill(this, status, Ui.WARN_TINT, Ui.WARN));
         } else if (it.hasUpdate()) {
-            row.addView(Ui.button(this, "تحديث", Ui.PRIMARY, Color.WHITE, false));
+            // The pill runs the update itself; without this the tap fell through to the row and
+            // only opened the detail page.
+            TextView update = Ui.button(this, "تحديث", Ui.PRIMARY, Color.WHITE, false);
+            update.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    startActivity(new Intent(MainActivity.this, UpdateActivity.class)
+                            .putExtra(UpdateActivity.EXTRA_PKG, it.app.pkg));
+                }
+            });
+            row.addView(update);
         } else if (it.installed && it.release != null) {
             row.addView(Ui.pill(this, "محدّث", Ui.OK_TINT, Ui.OK));
         } else if (it.app.localOnly() && it.installed) {

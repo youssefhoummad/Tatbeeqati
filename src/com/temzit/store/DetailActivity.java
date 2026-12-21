@@ -145,7 +145,8 @@ public class DetailActivity extends Activity {
         }
 
         if (!item.app.localOnly()) {
-            if (item.error != null || !item.checked) {
+            // «No release» is re-checked on demand too: a repository can publish at any moment.
+            if (item.error != null || !item.checked || item.noRelease()) {
                 TextView retry = Ui.button(this, retrying ? "جارٍ الفحص…" : "إعادة الفحص", Ui.PRIMARY_TINT, Ui.PRIMARY, true);
                 retry.setEnabled(!retrying);
                 retry.setOnClickListener(new View.OnClickListener() {

@@ -61,6 +61,11 @@ public final class Store {
 
     private static final long MIN_REQUEST_INTERVAL = 30 * 60_000L;
     private static final long FRESHNESS = 3 * 60 * 60_000L;
+    /**
+     * A repository with no release can get one at any moment, so "no release" is not held for
+     * three hours like a real answer: it is looked at again on the next open after half an hour.
+     */
+    private static final long NO_RELEASE_FRESHNESS = 30 * 60_000L;
     private static final String PREFS = "store";
     private static final String KEY_APPS = "apps3";
     private static final String KEY_BACKOFF = "release-backoff";
@@ -142,7 +147,8 @@ public final class Store {
         for (final Item it : items) {
             if (it.app.localOnly() || (onlyPackage != null && !onlyPackage.equals(it.app.pkg))) continue;
             if (it.attempted != 0 && now < it.attempted + MIN_REQUEST_INTERVAL) continue;
-            if (!manual && it.error == null && it.checkedAt != 0 && now < it.checkedAt + FRESHNESS) continue;
+            long fresh = (it.checked && it.release == null && it.error == null) ? NO_RELEASE_FRESHNESS : FRESHNESS;
+            if (!manual && it.error == null && it.checkedAt != 0 && now < it.checkedAt + fresh) continue;
             started = true;
             jobs.add(pool.submit(new Callable<Void>() {
                 @Override public Void call() {

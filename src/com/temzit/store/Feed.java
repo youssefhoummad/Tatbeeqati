@@ -30,7 +30,11 @@ public final class Feed {
     private static final String API = "https://api.github.com/repos/youssefhoummad/";
 
     public static Release latest(Catalog.App app) throws Exception {
-        String body = get(API + app.repo + "/releases?per_page=5");
+        return pick(get(API + app.repo + "/releases?per_page=5"));
+    }
+
+    /** The newest usable release out of a GitHub releases list body, or null when there is none. */
+    public static Release pick(String body) throws Exception {
         JSONArray arr = new JSONArray(body);
         for (int i = 0; i < arr.length(); i++) {
             JSONObject rel = arr.getJSONObject(i);
