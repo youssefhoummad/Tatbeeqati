@@ -97,6 +97,41 @@ public class SettingsActivity extends Activity {
         LinearLayout check = Ui.card(this, 15, Color.WHITE);
         check.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         check.addView(Ui.text(this, "الفحص", 14f, Ui.INK, true));
+
+        final boolean onOpen = Store.checkOnOpen(this);
+        final LinearLayout openRow = Ui.h(this);
+        openRow.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        LinearLayout.LayoutParams orp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        orp.topMargin = Ui.dp(this, 8);
+        openRow.addView(Ui.text(this, "البحث عن التحديثات عند فتح التطبيق", 13f, Ui.INK, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView openState = Ui.pill(this, onOpen ? "مفعّل" : "متوقف",
+                onOpen ? Ui.OK_TINT : 0xFFEFF1F4, onOpen ? Ui.OK : Ui.FAINT);
+        LinearLayout.LayoutParams osp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        osp.leftMargin = Ui.dp(this, 8);
+        openRow.addView(openState, osp);
+        check.addView(openRow, orp);
+
+        final TextView openHint = Ui.text(this, openHint(onOpen), 11.5f, Ui.MUTED, false);
+        openHint.setLineSpacing(Ui.dp(this, 3), 1f);
+        LinearLayout.LayoutParams ohp = Ui.matchWrap();
+        ohp.topMargin = Ui.dp(this, 2);
+        check.addView(openHint, ohp);
+
+        View.OnClickListener flip = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean now = !Store.checkOnOpen(SettingsActivity.this);
+                Store.setCheckOnOpen(SettingsActivity.this, now);
+                openState.setText(now ? "مفعّل" : "متوقف");
+                openState.setTextColor(now ? Ui.OK : Ui.FAINT);
+                openState.setBackground(Ui.shape(now ? Ui.OK_TINT : 0xFFEFF1F4, 9, SettingsActivity.this));
+                openHint.setText(openHint(now));
+            }
+        };
+        openRow.setOnClickListener(flip);
+        openState.setOnClickListener(flip);
+
         TextView last = Ui.text(this, "آخر فحص " + Fmt.ago(Store.lastCheck(this)), 12.5f, Ui.MUTED, false);
         LinearLayout.LayoutParams lp = Ui.matchWrap();
         lp.topMargin = Ui.dp(this, 6);
@@ -155,6 +190,12 @@ public class SettingsActivity extends Activity {
         setContentView(root);
         root.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
         getWindow().getDecorView().setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+    }
+
+    private String openHint(boolean on) {
+        return on
+                ? "عند كل فتح يسأل GitHub عن آخر إصدار لكل تطبيق، ويظهر ما جد."
+                : "لا يسأل عند الفتح. يبقى الفحص بزر «فحص الآن»، وبزر «البحث عن التحديثات» في صفحة كل تطبيق.";
     }
 
     private LinearLayout explain(String glyph, String title, int color, int tint, String text) {

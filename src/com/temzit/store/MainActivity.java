@@ -72,7 +72,8 @@ public class MainActivity extends Activity {
 
         items = Store.cached(this);
         render();
-        refresh(false);
+        // Only when he has left it on in الإعدادات: the list itself always opens from what is saved.
+        if (Store.checkOnOpen(this)) refresh(false);
         if (!getSharedPreferences("store", MODE_PRIVATE).getBoolean("intro_seen", false)) {
             startActivity(new Intent(this, FirstRunActivity.class));
         }

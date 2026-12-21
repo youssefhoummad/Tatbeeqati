@@ -133,6 +133,17 @@ public final class Store {
         prefs(c).edit().putInt(KEY_RL_REMAINING, left).putLong(KEY_RL_RESET, Feed.limitReset).apply();
     }
 
+    private static final String KEY_CHECK_ON_OPEN = "check-on-open";
+
+    /** Whether opening the store asks GitHub for the newest release of every app. */
+    public static boolean checkOnOpen(Context c) {
+        return prefs(c).getBoolean(KEY_CHECK_ON_OPEN, true);
+    }
+
+    public static void setCheckOnOpen(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_CHECK_ON_OPEN, on).apply();
+    }
+
     public static long lastCheck(Context c) {
         return prefs(c).getLong(KEY_CHECKED, 0L);
     }
