@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.use(this);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this, true);
         Window window = getWindow();
@@ -82,6 +83,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ui.use(this);
+        Ui.paintSystemBars(this, true);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
         if (!busy) {
             items = Store.cached(this);
             render();
@@ -103,7 +107,7 @@ public class MainActivity extends Activity {
 
         FrameLayout btn = new FrameLayout(this);
         refreshBtn = btn;
-        btn.setBackground(Ui.ripple(this, Ui.shape(Color.WHITE, 13, this)));
+        btn.setBackground(Ui.ripple(this, Ui.shape(Ui.SURFACE, 13, this)));
         btn.setElevation(Ui.dp(this, 1.5f));
         btn.addView(new VectorIcon(this, VectorIcon.REFRESH, Ui.PRIMARY, Ui.dp(this, 20)), center());
         btn.setOnClickListener(new View.OnClickListener() {
@@ -212,7 +216,7 @@ public class MainActivity extends Activity {
     private View summaryCard(final int updates) {
         boolean incomplete = false;
         for (Store.Item it : items) if (!it.app.localOnly() && (it.error != null || !it.checked)) incomplete = true;
-        LinearLayout card = Ui.card(this, 15, updates > 0 || incomplete ? Color.WHITE : Ui.OK_TINT);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
 
         LinearLayout top = Ui.h(this);
@@ -222,7 +226,7 @@ public class MainActivity extends Activity {
             top.addView(Ui.pill(this, Fmt.bytes(updatesSize()), Ui.WARN_TINT, Ui.WARN));
         } else if (!incomplete) {
             FrameLayout circle = new FrameLayout(this);
-            circle.setBackground(Ui.shape(0xFFD8EDE1, 20, this));
+            circle.setBackground(Ui.shape(Ui.OK_TINT, 20, this));
             circle.addView(new Glyph(this, "check", Ui.OK, Ui.dp(this, 18)), center());
             top.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         }
@@ -254,7 +258,7 @@ public class MainActivity extends Activity {
         }
 
         TextView action = Ui.button(this, updates > 0 ? "تحديث الكل" : "فحص الآن",
-                updates > 0 ? Ui.PRIMARY : 0xFFE1EFE7, updates > 0 ? Color.WHITE : Ui.OK, true);
+                updates > 0 ? Ui.PRIMARY : Ui.OK_TINT, updates > 0 ? Color.WHITE : Ui.OK, true);
         LinearLayout.LayoutParams ap = Ui.matchWrap();
         ap.topMargin = Ui.dp(this, 14);
         card.addView(action, ap);
@@ -277,7 +281,7 @@ public class MainActivity extends Activity {
     private View section(String title, int count) {
         LinearLayout sec = Ui.h(this);
         sec.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 8));
-        TextView t = Ui.text(this, title, 13.5f, 0xFF3A4653, true);
+        TextView t = Ui.text(this, title, 13.5f, Ui.BODY, true);
         sec.addView(t);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cp.leftMargin = Ui.dp(this, 6);
@@ -298,7 +302,7 @@ public class MainActivity extends Activity {
     }
 
     private View row(final Store.Item it) {
-        LinearLayout row = Ui.hcard(this, 14, Color.WHITE);
+        LinearLayout row = Ui.hcard(this, 14, Ui.SURFACE);
         int margin = Ui.dp(this, 11);
         int tileSize = Ui.dp(this, 46);
         row.setPadding(margin, margin, margin, margin);
@@ -315,8 +319,8 @@ public class MainActivity extends Activity {
                     new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             Ui.clipRounded(tile, 15, this);
         } else {
-            tile.setBackground(Ui.shape(it.app.bg, 15, this));
-            tile.addView(new Glyph(this, it.app.glyph, it.app.fg, Ui.dp(this, 25)), center());
+            tile.setBackground(Ui.shape(Ui.tile(it.app.bg, it.app.fg), 15, this));
+            tile.addView(new Glyph(this, it.app.glyph, Ui.tileFg(it.app.fg), Ui.dp(this, 25)), center());
         }
         row.addView(tile, new LinearLayout.LayoutParams(tileSize, tileSize));
         // The card clips its own children too, so nothing can paint outside its rounded shape.
@@ -352,11 +356,11 @@ public class MainActivity extends Activity {
         } else if (it.app.localOnly() && it.installed) {
             row.addView(Ui.pill(this, "مثبت", Ui.OK_TINT, Ui.OK));
         } else if (it.installedUnreadable) {
-            row.addView(Ui.pill(this, "تعذّر القراءة", 0xFFEFF1F4, Ui.FAINT));
+            row.addView(Ui.pill(this, "تعذّر القراءة", Ui.CHIP, Ui.FAINT));
         } else if (!it.installed) {
-            row.addView(Ui.pill(this, "غير مثبت", 0xFFEFF1F4, Ui.FAINT));
+            row.addView(Ui.pill(this, "غير مثبت", Ui.CHIP, Ui.FAINT));
         } else {
-            row.addView(Ui.pill(this, it.noRelease() ? "لا مصدر" : "لم يُفحص", 0xFFEFF1F4, Ui.FAINT));
+            row.addView(Ui.pill(this, it.noRelease() ? "لا مصدر" : "لم يُفحص", Ui.CHIP, Ui.FAINT));
         }
 
         row.setOnClickListener(new View.OnClickListener() {

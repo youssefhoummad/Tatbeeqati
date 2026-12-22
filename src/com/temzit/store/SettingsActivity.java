@@ -18,9 +18,14 @@ import java.util.List;
 /** What the store needs, what it does not, and where the apps come from. */
 public class SettingsActivity extends Activity {
 
+    /** Kept so switching the theme repaints the same page without scrolling it to the top. */
+    private ScrollView scroll;
+    private int scrollY;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.use(this);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this);
         build();
@@ -29,6 +34,9 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ui.use(this);
+        Ui.paintSystemBars(this);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
         build();
     }
 
@@ -56,7 +64,7 @@ public class SettingsActivity extends Activity {
         head.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
         head.addView(Ui.text(this, "الإعدادات", 20, Ui.INK, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         FrameLayout back = new FrameLayout(this);
-        back.setBackground(Ui.ripple(this, Ui.shape(Color.WHITE, 13, this)));
+        back.setBackground(Ui.ripple(this, Ui.shape(Ui.SURFACE, 13, this)));
         back.setElevation(Ui.dp(this, 1.5f));
         back.addView(new Glyph(this, "back", Ui.PRIMARY, Ui.dp(this, 20)), center());
         back.setOnClickListener(new View.OnClickListener() {
@@ -65,12 +73,14 @@ public class SettingsActivity extends Activity {
         head.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         column.addView(head);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = Ui.v(this);
         body.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), Ui.dp(this, 30));
         scroll.addView(body, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         column.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        body.addView(lookCard(), cardParams(10));
 
         body.addView(explain("globe", "الإنترنت", Ui.PRIMARY, Ui.PRIMARY_TINT,
                 "يستخدمه المتجر لسؤال GitHub عن آخر إصدار لكل تطبيق، ولتنزيل ملف التحديث. لا يرسل شيئا عنك ولا يتابع ما تفتحه، ولا يوجد فيه أي إحصاء."), cardParams(10));
@@ -94,7 +104,7 @@ public class SettingsActivity extends Activity {
         }
         body.addView(perm, cardParams(10));
 
-        LinearLayout check = Ui.card(this, 15, Color.WHITE);
+        LinearLayout check = Ui.card(this, 15, Ui.SURFACE);
         check.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         check.addView(Ui.text(this, "الفحص", 14f, Ui.INK, true));
 
@@ -106,7 +116,7 @@ public class SettingsActivity extends Activity {
         openRow.addView(Ui.text(this, "البحث عن التحديثات عند فتح التطبيق", 13f, Ui.INK, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView openState = Ui.pill(this, onOpen ? "مفعّل" : "متوقف",
-                onOpen ? Ui.OK_TINT : 0xFFEFF1F4, onOpen ? Ui.OK : Ui.FAINT);
+                onOpen ? Ui.OK_TINT : Ui.CHIP, onOpen ? Ui.OK : Ui.FAINT);
         LinearLayout.LayoutParams osp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         osp.leftMargin = Ui.dp(this, 8);
@@ -125,7 +135,7 @@ public class SettingsActivity extends Activity {
                 Store.setCheckOnOpen(SettingsActivity.this, now);
                 openState.setText(now ? "مفعّل" : "متوقف");
                 openState.setTextColor(now ? Ui.OK : Ui.FAINT);
-                openState.setBackground(Ui.shape(now ? Ui.OK_TINT : 0xFFEFF1F4, 9, SettingsActivity.this));
+                openState.setBackground(Ui.shape(now ? Ui.OK_TINT : Ui.CHIP, 9, SettingsActivity.this));
                 openHint.setText(openHint(now));
             }
         };
@@ -153,7 +163,7 @@ public class SettingsActivity extends Activity {
             missing.append(it.app.name);
         }
         if (missing.length() > 0) {
-            LinearLayout noSource = Ui.card(this, 15, Color.WHITE);
+            LinearLayout noSource = Ui.card(this, 15, Ui.SURFACE);
             noSource.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
             noSource.addView(Ui.text(this, "تطبيقات بلا مصدر تحديث", 14f, Ui.INK, true));
             TextView t = Ui.text(this, missing + ": لم يجد المتجر إصدارًا منشورًا يتضمن ملف APK.",
@@ -165,7 +175,7 @@ public class SettingsActivity extends Activity {
             body.addView(noSource, cardParams(10));
         }
 
-        LinearLayout about = Ui.card(this, 15, Color.WHITE);
+        LinearLayout about = Ui.card(this, 15, Ui.SURFACE);
         about.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         about.addView(Ui.text(this, "عن التطبيق", 14f, Ui.INK, true));
         Installed.Info self = Installed.info(this, getPackageName());
@@ -190,6 +200,54 @@ public class SettingsActivity extends Activity {
         setContentView(root);
         root.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
         getWindow().getDecorView().setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        if (scrollY > 0) scroll.post(new Runnable() {
+            @Override public void run() { scroll.scrollTo(0, scrollY); }
+        });
+    }
+
+    /** المظهر: فاتح، داكن، أو تلقائي يتبع النظام. */
+    private LinearLayout lookCard() {
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
+        card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
+        card.addView(Ui.text(this, "المظهر", 14f, Ui.INK, true));
+        TextView hint = Ui.text(this, lookHint(Store.theme(this)), 12.5f, Ui.MUTED, false);
+        hint.setLineSpacing(Ui.dp(this, 3), 1f);
+        LinearLayout.LayoutParams hp = Ui.matchWrap();
+        hp.topMargin = Ui.dp(this, 6);
+        card.addView(hint, hp);
+
+        final String[] modes = {"light", "dark", "auto"};
+        final String[] labels = {"فاتح", "داكن", "تلقائي"};
+        LinearLayout row = Ui.h(this);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = Ui.dp(this, 12);
+        for (int i = 0; i < modes.length; i++) {
+            final String mode = modes[i];
+            boolean on = mode.equals(Store.theme(this));
+            TextView b = Ui.button(this, labels[i], on ? Ui.PRIMARY : Ui.PRIMARY_TINT, on ? Color.WHITE : Ui.PRIMARY, false);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) bp.leftMargin = Ui.dp(this, 8);
+            row.addView(b, bp);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (mode.equals(Store.theme(SettingsActivity.this))) return;
+                    scrollY = scroll == null ? 0 : scroll.getScrollY();
+                    Store.setTheme(SettingsActivity.this, mode);
+                    Ui.use(SettingsActivity.this);
+                    Ui.paintSystemBars(SettingsActivity.this);
+                    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
+                    build();
+                }
+            });
+        }
+        card.addView(row, rp);
+        return card;
+    }
+
+    private String lookHint(String mode) {
+        if ("dark".equals(mode)) return "الصفحة داكنة دائما.";
+        if ("light".equals(mode)) return "الصفحة فاتحة دائما.";
+        return "يتبع وضع النظام في الهاتف: فاتح أو داكن.";
     }
 
     private String openHint(boolean on) {
@@ -199,7 +257,7 @@ public class SettingsActivity extends Activity {
     }
 
     private LinearLayout explain(String glyph, String title, int color, int tint, String text) {
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         LinearLayout top = Ui.h(this);
         FrameLayout icon = new FrameLayout(this);
@@ -211,7 +269,7 @@ public class SettingsActivity extends Activity {
         tp.setMargins(Ui.dp(this, 10), 0, 0, 0);
         top.addView(t, tp);
         card.addView(top);
-        TextView body = Ui.text(this, text, 12.5f, 0xFF3A4653, false);
+        TextView body = Ui.text(this, text, 12.5f, Ui.BODY, false);
         body.setLineSpacing(Ui.dp(this, 4), 1f);
         LinearLayout.LayoutParams bp = Ui.matchWrap();
         bp.topMargin = Ui.dp(this, 10);

@@ -31,7 +31,7 @@ final class FloatingNavigation extends LinearLayout {
         Ui.pad(this, context, 6, 6, 6, 6);
         cornerRadius = Ui.dp(context, 22);
         shadowRadius = Ui.dp(context, 7);
-        setBackground(Ui.shape(0xFFE9EFFF, 22, context));
+        setBackground(Ui.shape(Ui.NAV, 22, context));
         setClickable(true);
         FrameLayout appsTab = tab(VectorIcon.CATEGORY, "التطبيقات", true, 0);
         appsTab.setOnClickListener(apps);
@@ -86,7 +86,7 @@ final class FloatingNavigation extends LinearLayout {
         pill.setGravity(Gravity.CENTER);
         pill.setClipChildren(false);
         if (active) {
-            pill.setBackground(Ui.shape(0xFFDCE6FF, 19, getContext()));
+            pill.setBackground(Ui.shape(Ui.NAV_PILL, 19, getContext()));
             pill.setPadding(Ui.dp(getContext(), 12), Ui.dp(getContext(), 4), Ui.dp(getContext(), 12), Ui.dp(getContext(), 4));
         }
 
@@ -98,7 +98,7 @@ final class FloatingNavigation extends LinearLayout {
             TextView num = Ui.text(getContext(), String.valueOf(count), 9.5f, Color.WHITE, true);
             num.setGravity(Gravity.CENTER);
             // The ring is the bar's own colour: the icon's stroke stops cleanly at the badge.
-            num.setBackground(Ui.outline(0xFFE4632A, 8, 0xFFE9EFFF, 1.6f, getContext()));
+            num.setBackground(Ui.outline(Ui.BADGE, 8, Ui.NAV, 1.6f, getContext()));
             FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(Ui.dp(getContext(), 15), Ui.dp(getContext(), 15));
             np.gravity = Gravity.TOP | Gravity.START;
             np.topMargin = Ui.dp(getContext(), -1.5f);

@@ -55,6 +55,7 @@ public class UpdateActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.use(this);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this);
         String only = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PKG);
@@ -211,7 +212,7 @@ public class UpdateActivity extends Activity {
         head.addView(sub, sp);
         column.addView(head);
 
-        LinearLayout card = Ui.card(this, 16, Color.WHITE);
+        LinearLayout card = Ui.card(this, 16, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
         LinearLayout row = Ui.h(this);
         FrameLayout tick = new FrameLayout(this);
@@ -266,7 +267,7 @@ public class UpdateActivity extends Activity {
                 ? "جارٍ تثبيت التطبيق" : "جارٍ تحديث تطبيق واحد");
         if (current == null) return;
 
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
 
         LinearLayout top = Ui.h(this);
@@ -304,14 +305,14 @@ public class UpdateActivity extends Activity {
         if (!queue.isEmpty()) {
             LinearLayout sec = Ui.h(this);
             sec.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 6));
-            sec.addView(Ui.text(this, "في الانتظار", 13.5f, 0xFF3A4653, true));
+            sec.addView(Ui.text(this, "في الانتظار", 13.5f, Ui.BODY, true));
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cp.leftMargin = Ui.dp(this, 6);
         cp.rightMargin = Ui.dp(this, 6);
             sec.addView(Ui.text(this, String.valueOf(queue.size()), 12f, Ui.FAINT, false), cp);
             body.addView(sec, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             for (Store.Item it : queue) {
-                LinearLayout row = Ui.hcard(this, 14, Color.WHITE);
+                LinearLayout row = Ui.hcard(this, 14, Ui.SURFACE);
                 row.setPadding(Ui.dp(this, 11), Ui.dp(this, 10), Ui.dp(this, 11), Ui.dp(this, 10));
                 FrameLayout t2 = new FrameLayout(this);
                 t2.setBackground(Ui.shape(it.app.bg, 15, this));
@@ -324,7 +325,7 @@ public class UpdateActivity extends Activity {
                 m2.addView(Ui.text(this, (it.installed ? "من " + it.installedName + " إلى " : "تثبيت ") + it.release.version
                         + (it.release.size > 0 ? " · " + Fmt.bytes(it.release.size) : ""), 11.5f, Ui.SUB, false));
                 row.addView(m2, mp2);
-                row.addView(Ui.pill(this, "في الانتظار", 0xFFEFF1F4, Ui.FAINT));
+                row.addView(Ui.pill(this, "في الانتظار", Ui.CHIP, Ui.FAINT));
                 body.addView(row, cardParams(6));
             }
         }
@@ -349,13 +350,13 @@ public class UpdateActivity extends Activity {
         LinearLayout row = Ui.h(this);
         row.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 7));
         FrameLayout circle = new FrameLayout(this);
-        int bg = state == STEP_DONE ? Ui.OK_TINT : state == STEP_ACTIVE ? Ui.PRIMARY_TINT : 0xFFF2F4F7;
+        int bg = state == STEP_DONE ? Ui.OK_TINT : state == STEP_ACTIVE ? Ui.PRIMARY_TINT : Ui.BG;
         circle.setBackground(Ui.shape(bg, 9, this));
         String glyph = state == STEP_DONE ? "check" : state == STEP_ACTIVE ? "refresh" : "download";
-        int color = state == STEP_DONE ? Ui.OK : state == STEP_ACTIVE ? Ui.PRIMARY : 0xFF9AA6B1;
+        int color = state == STEP_DONE ? Ui.OK : state == STEP_ACTIVE ? Ui.PRIMARY : Ui.FAINT;
         circle.addView(new Glyph(this, glyph, color, Ui.dp(this, 12)), center());
         row.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
-        TextView t = Ui.text(this, label, 12.5f, state == STEP_WAIT ? 0xFF9AA6B1 : 0xFF3A4653, false);
+        TextView t = Ui.text(this, label, 12.5f, state == STEP_WAIT ? Ui.FAINT : Ui.BODY, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(Ui.dp(this, 9), 0, 0, 0);
         row.addView(t, lp);
@@ -371,7 +372,7 @@ public class UpdateActivity extends Activity {
         wrap.setPadding(0, Ui.dp(this, 40), 0, 0);
 
         FrameLayout circle = new FrameLayout(this);
-        circle.setBackground(Ui.shape(0xFFEFF1F4, 48, this));
+        circle.setBackground(Ui.shape(Ui.CHIP, 48, this));
         circle.addView(new Glyph(this, "close", Ui.FAINT, Ui.dp(this, 40)), center());
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96));
         cp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -416,7 +417,7 @@ public class UpdateActivity extends Activity {
         wrap.setPadding(0, Ui.dp(this, 40), 0, 0);
 
         FrameLayout circle = new FrameLayout(this);
-        circle.setBackground(Ui.shape(0xFFEFF1F4, 48, this));
+        circle.setBackground(Ui.shape(Ui.CHIP, 48, this));
         circle.addView(new Glyph(this, "download", Ui.FAINT, Ui.dp(this, 40)), center());
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(Ui.dp(this, 96), Ui.dp(this, 96));
         cp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -508,7 +509,7 @@ public class UpdateActivity extends Activity {
         sp.topMargin = Ui.dp(this, 8);
         wrap.addView(sub, sp);
 
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 6), Ui.dp(this, 18), Ui.dp(this, 6));
         LinearLayout r1 = Ui.h(this);
         r1.setPadding(0, Ui.dp(this, 9), 0, Ui.dp(this, 9));
@@ -556,11 +557,11 @@ public class UpdateActivity extends Activity {
         pendingPermission = true;
         body.removeAllViews();
         subtitle.setText("يحتاج صلاحية واحدة");
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18), Ui.dp(this, 18));
         card.addView(Ui.text(this, "السماح بالتثبيت", 17f, Ui.INK, true));
         TextView t = Ui.text(this, "أندرويد لا يسمح بتثبيت تحديث إلا بموافقتك. اسمح للمتجر مرة واحدة من الإعدادات، ثم يعرض أندرويد نافذة تأكيد صغيرة عند كل تثبيت.",
-                12.5f, 0xFF3A4653, false);
+                12.5f, Ui.BODY, false);
         t.setLineSpacing(Ui.dp(this, 4), 1f);
         LinearLayout.LayoutParams tp = Ui.matchWrap();
         tp.topMargin = Ui.dp(this, 10);
@@ -638,6 +639,7 @@ public class UpdateActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ui.use(this);
         if (finished || failure != null || waitingForInstaller) return;
         if (pendingPermission) {
             if (!Updater.canInstall(this)) return;
@@ -664,9 +666,9 @@ public class UpdateActivity extends Activity {
         @Override protected void onDraw(Canvas c) {
             float h = getHeight();
             float r = h / 2f;
-            paint.setColor(0xFFEDF0F8);
+            paint.setColor(Ui.PRIMARY_TINT);
             c.drawRoundRect(0, 0, getWidth(), h, r, r, paint);
-            paint.setColor(0xFF2A4CD8);
+            paint.setColor(Ui.PRIMARY);
             c.drawRoundRect(0, 0, getWidth() * p, h, r, r, paint);
         }
     }

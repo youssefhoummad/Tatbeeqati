@@ -133,6 +133,18 @@ public final class Store {
         prefs(c).edit().putInt(KEY_RL_REMAINING, left).putLong(KEY_RL_RESET, Feed.limitReset).apply();
     }
 
+    private static final String KEY_THEME = "theme";
+
+    /** "light", "dark" or "auto" (the system's own day/night). */
+    public static String theme(Context c) {
+        String v = prefs(c).getString(KEY_THEME, "auto");
+        return "light".equals(v) || "dark".equals(v) ? v : "auto";
+    }
+
+    public static void setTheme(Context c, String mode) {
+        prefs(c).edit().putString(KEY_THEME, mode).apply();
+    }
+
     private static final String KEY_CHECK_ON_OPEN = "check-on-open";
 
     /** Whether opening the store asks GitHub for the newest release of every app. */

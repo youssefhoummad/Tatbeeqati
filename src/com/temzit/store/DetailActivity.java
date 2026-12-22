@@ -35,6 +35,7 @@ public class DetailActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.use(this);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this);
         String pkg = getIntent().getStringExtra("pkg");
@@ -48,6 +49,9 @@ public class DetailActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Ui.use(this);
+        Ui.paintSystemBars(this);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Ui.BG));
         if (item == null) return;
         for (Store.Item it : Store.cached(this)) {
             if (it.app.pkg.equals(item.app.pkg)) item = it;
@@ -76,7 +80,7 @@ public class DetailActivity extends Activity {
         TextView title = Ui.text(this, item.app.name, 20, Ui.INK, true);
         head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         FrameLayout back = new FrameLayout(this);
-        back.setBackground(Ui.ripple(this, Ui.shape(Color.WHITE, 13, this)));
+        back.setBackground(Ui.ripple(this, Ui.shape(Ui.SURFACE, 13, this)));
         back.setElevation(Ui.dp(this, 1.5f));
         back.addView(new Glyph(this, "back", Ui.PRIMARY, Ui.dp(this, 20)), center());
         back.setOnClickListener(new View.OnClickListener() {
@@ -104,8 +108,8 @@ public class DetailActivity extends Activity {
                     new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             Ui.clipRounded(tile, 30, this);
         } else {
-            tile.setBackground(Ui.shape(item.app.bg, 30, this));
-            tile.addView(new Glyph(this, item.app.glyph, item.app.fg, Ui.dp(this, 52)), center());
+            tile.setBackground(Ui.shape(Ui.tile(item.app.bg, item.app.fg), 30, this));
+            tile.addView(new Glyph(this, item.app.glyph, Ui.tileFg(item.app.fg), Ui.dp(this, 52)), center());
         }
         hero.addView(tile, new LinearLayout.LayoutParams(Ui.dp(this, 100), Ui.dp(this, 100)));
         TextView pkgView = Ui.text(this, item.app.pkg, 12f, Ui.SUB, false);
@@ -234,7 +238,7 @@ public class DetailActivity extends Activity {
 
     private int primaryBg() {
         if (item.hasUpdate() || (!item.installed && item.release != null)) return Ui.PRIMARY;
-        return 0xFFE6E9EF;
+        return Ui.CHIP;
     }
 
     private int primaryFg() {
@@ -267,16 +271,16 @@ public class DetailActivity extends Activity {
 
     /** The fuller نبذة: what the app does and what it actually has, in plain words. */
     private View descCard() {
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
-        TextView t = Ui.text(this, item.app.descLong, 13f, 0xFF3A4653, false);
+        TextView t = Ui.text(this, item.app.descLong, 13f, Ui.BODY, false);
         t.setLineSpacing(Ui.dp(this, 5), 1f);
         card.addView(t);
         return card;
     }
 
     private View infoCard() {
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
         addInfo(card, item.hasUpdate() ? "المثبت" : "الإصدار",
                 item.installed ? item.installedName
@@ -314,10 +318,10 @@ public class DetailActivity extends Activity {
     }
 
     private View notesCard(String text) {
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 16));
         card.addView(Ui.text(this, "ما الجديد", 14f, Ui.INK, true));
-        TextView body = Ui.text(this, text, 12.5f, 0xFF3A4653, false);
+        TextView body = Ui.text(this, text, 12.5f, Ui.BODY, false);
         body.setLineSpacing(Ui.dp(this, 4), 1f);
         LinearLayout.LayoutParams p = Ui.matchWrap();
         p.topMargin = Ui.dp(this, 8);
@@ -330,7 +334,7 @@ public class DetailActivity extends Activity {
         boolean kept = saved != null && saved.present();
         String newer = newerRelease();
 
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         LinearLayout top = Ui.h(this);
         top.addView(Ui.text(this, "نسخة محفوظة على الهاتف", 14f, Ui.INK, true),
@@ -362,7 +366,7 @@ public class DetailActivity extends Activity {
             TextView t = Ui.text(this, item.release == null
                             ? "لا يوجد إصدار منشور بعد، فلا شيء يُحفظ."
                             : "يحفظ ملف التثبيت على الهاتف، فتُثبّت التطبيق بلا إنترنت.",
-                    12.5f, 0xFF3A4653, false);
+                    12.5f, Ui.BODY, false);
             t.setLineSpacing(Ui.dp(this, 4), 1f);
             LinearLayout.LayoutParams tp = Ui.matchWrap();
             tp.topMargin = Ui.dp(this, 8);

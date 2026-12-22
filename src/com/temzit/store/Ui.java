@@ -14,21 +14,115 @@ import android.widget.TextView;
 /** Small helpers for building the interface in code. */
 public final class Ui {
 
-    public static final int BG = 0xFFF2F4F7;
-    public static final int SURFACE = 0xFFFFFFFF;
-    public static final int INK = 0xFF141B2D;
-    public static final int MUTED = 0xFF6B7A88;
-    public static final int SUB = 0xFF78868F;
-    public static final int FAINT = 0xFF8A97A3;
-    public static final int PRIMARY = 0xFF2A4CD8;
-    public static final int PRIMARY_TINT = 0xFFEDF0F8;
-    public static final int OK = 0xFF17855B;
-    public static final int OK_TINT = 0xFFE7F4EE;
-    public static final int WARN = 0xFFB26A0C;
-    public static final int WARN_TINT = 0xFFFDF0DC;
-    public static final int DANGER = 0xFFC0392B;
-    public static final int DANGER_TINT = 0xFFFBEAE7;
-    public static final int LINE = 0xFFEEF1F5;
+    /**
+     * The palette. It is filled by use(Context) at the start of every screen, from the theme he
+     * chose in الإعدادات, so the same drawing code paints light or dark.
+     */
+    public static int BG = 0xFFF2F4F7;
+    public static int SURFACE = 0xFFFFFFFF;
+    public static int INK = 0xFF141B2D;
+    public static int MUTED = 0xFF6B7A88;
+    public static int SUB = 0xFF78868F;
+    public static int FAINT = 0xFF8A97A3;
+    public static int PRIMARY = 0xFF2A4CD8;
+    public static int PRIMARY_TINT = 0xFFEDF0F8;
+    public static int OK = 0xFF17855B;
+    public static int OK_TINT = 0xFFE7F4EE;
+    public static int WARN = 0xFFB26A0C;
+    public static int WARN_TINT = 0xFFFDF0DC;
+    public static int DANGER = 0xFFC0392B;
+    public static int DANGER_TINT = 0xFFFBEAE7;
+    public static int LINE = 0xFFEEF1F5;
+    /** Body copy inside a card, one step softer than the title. */
+    public static int BODY = 0xFF3A4653;
+    /** A neutral chip: the grey pill, a disabled button, a placeholder circle. */
+    public static int CHIP = 0xFFEFF1F4;
+    /** The floating bottom bar and the pill inside it. */
+    public static int NAV = 0xFFE9EFFF;
+    public static int NAV_PILL = 0xFFDCE6FF;
+    /** The count badge on the bar. */
+    public static int BADGE = 0xFFE4632A;
+
+    private static boolean dark = false;
+
+    public static boolean dark() { return dark; }
+
+    /** Picks the palette for this screen: his choice in الإعدادات, or the system's. */
+    public static void use(android.content.Context c) {
+        String mode = Store.theme(c);
+        boolean night = mode.equals("dark") || (mode.equals("auto") && systemIsNight(c));
+        dark = night;
+        if (night) {
+            BG = 0xFF0B0C0E;
+            SURFACE = 0xFF17181B;
+            INK = 0xFFEDEBE6;
+            MUTED = 0xFF95938E;
+            SUB = 0xFF8C8A85;
+            FAINT = 0xFF6E6C68;
+            PRIMARY = 0xFF3F5FE8;
+            PRIMARY_TINT = 0xFF1C2130;
+            OK = 0xFF57C88F;
+            OK_TINT = 0xFF152B20;
+            WARN = 0xFFD9A25E;
+            WARN_TINT = 0xFF2E2415;
+            DANGER = 0xFFE0796C;
+            DANGER_TINT = 0xFF331A17;
+            LINE = 0xFF26272B;
+            BODY = 0xFFC3C1BB;
+            CHIP = 0xFF232427;
+            NAV = 0xFF15161A;
+            NAV_PILL = 0xFF23283A;
+            BADGE = 0xFFF07A45;
+        } else {
+            BG = 0xFFF2F4F7;
+            SURFACE = 0xFFFFFFFF;
+            INK = 0xFF141B2D;
+            MUTED = 0xFF6B7A88;
+            SUB = 0xFF78868F;
+            FAINT = 0xFF8A97A3;
+            PRIMARY = 0xFF2A4CD8;
+            PRIMARY_TINT = 0xFFEDF0F8;
+            OK = 0xFF17855B;
+            OK_TINT = 0xFFE7F4EE;
+            WARN = 0xFFB26A0C;
+            WARN_TINT = 0xFFFDF0DC;
+            DANGER = 0xFFC0392B;
+            DANGER_TINT = 0xFFFBEAE7;
+            LINE = 0xFFEEF1F5;
+            BODY = 0xFF3A4653;
+            CHIP = 0xFFEFF1F4;
+            NAV = 0xFFE9EFFF;
+            NAV_PILL = 0xFFDCE6FF;
+            BADGE = 0xFFE4632A;
+        }
+    }
+
+    public static boolean systemIsNight(android.content.Context c) {
+        int mode = c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /**
+     * An app's own pastel tile, kept in dark mode too: its hue survives, its brightness does not,
+     * so a grid of tiles never glares on a dark page.
+     */
+    public static int tile(int pastel, int accent) {
+        if (!dark) return pastel;
+        int r = (int) (((accent >> 16) & 0xFF) * 0.26f + 0x17 * 0.74f);
+        int g = (int) (((accent >> 8) & 0xFF) * 0.26f + 0x18 * 0.74f);
+        int b = (int) ((accent & 0xFF) * 0.26f + 0x1B * 0.74f);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    /** An app's own accent, lifted so its glyph still reads on a dark tile. */
+    public static int tileFg(int argb) {
+        if (!dark) return argb;
+        int r = (int) (((argb >> 16) & 0xFF) * 0.55f + 255 * 0.45f);
+        int g = (int) (((argb >> 8) & 0xFF) * 0.55f + 255 * 0.45f);
+        int b = (int) ((argb & 0xFF) * 0.55f + 255 * 0.45f);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
 
     private Ui() {}
 
@@ -48,13 +142,14 @@ public final class Ui {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsetsController c = d.getWindowInsetsController();
                 if (c != null) {
-                    int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                    c.setSystemBarsAppearance(light, light);
+                    int light = dark ? 0 : (android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                    c.setSystemBarsAppearance(light, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
                 }
             } else {
-                d.setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                d.setSystemUiVisibility(dark ? 0 : (android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR));
             }
         } catch (Throwable ignored) { }
     }

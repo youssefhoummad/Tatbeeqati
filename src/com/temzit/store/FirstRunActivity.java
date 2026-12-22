@@ -19,6 +19,7 @@ public class FirstRunActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.use(this);
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         Ui.paintSystemBars(this);
         getSharedPreferences("store", MODE_PRIVATE).edit().putBoolean("intro_seen", true).apply();
@@ -108,7 +109,7 @@ public class FirstRunActivity extends Activity {
     }
 
     private View card(String glyph, String title, int color, int tint, String text) {
-        LinearLayout card = Ui.card(this, 15, Color.WHITE);
+        LinearLayout card = Ui.card(this, 15, Ui.SURFACE);
         card.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
         LinearLayout top = Ui.h(this);
         FrameLayout icon = new FrameLayout(this);
@@ -120,7 +121,7 @@ public class FirstRunActivity extends Activity {
         tp.setMargins(Ui.dp(this, 10), 0, 0, 0);
         top.addView(t, tp);
         card.addView(top);
-        TextView body = Ui.text(this, text, 12.5f, 0xFF3A4653, false);
+        TextView body = Ui.text(this, text, 12.5f, Ui.BODY, false);
         body.setLineSpacing(Ui.dp(this, 4), 1f);
         LinearLayout.LayoutParams bp = Ui.matchWrap();
         bp.topMargin = Ui.dp(this, 10);
