@@ -48,34 +48,51 @@ public final class Installed {
 
     public static String signatureOf(Context c, String pkg) {
         try {
-            PackageManager pm = c.getPackageManager();
-            PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
-            Signature[] sigs = Build.VERSION.SDK_INT >= 28
-                    ? pi.signingInfo.getApkContentsSigners()
-                    : pi.signatures;
-            return sha256(sigs[0].toByteArray());
-        } catch (Throwable t) {
-            try {
-                PackageInfo pi = c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
-                return sha256(pi.signatures[0].toByteArray());
-            } catch (Throwable t2) {
-                return "";
-            }
+            PackageInfo pi = c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+            String sig = firstSigner(pi);
+            if (!sig.isEmpty()) return sig;
+        } catch (Throwable ignored) {
+        }
+        try {
+            PackageInfo pi = c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+            return firstSigner(pi);
+        } catch (Throwable t2) {
+            return "";
         }
     }
 
     /** The signature of an APK file that is not installed yet. */
     public static String signatureOfArchive(Context c, String path) {
         try {
-            PackageManager pm = c.getPackageManager();
-            PackageInfo pi = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES);
-            Signature[] sigs = Build.VERSION.SDK_INT >= 28
-                    ? pi.signingInfo.getApkContentsSigners()
-                    : pi.signatures;
-            return sha256(sigs[0].toByteArray());
+            PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES);
+            String sig = firstSigner(pi);
+            if (!sig.isEmpty()) return sig;
+        } catch (Throwable ignored) {
+        }
+        try {
+            PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
+            return firstSigner(pi);
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /**
+     * The first signer of a package or of an APK file.
+     *
+     * signingInfo is null for an APK that carries only the old v1 signature, and reading through
+     * it threw: a sound file was then reported as «غير موقّع». The v1 block holds the same
+     * certificate, so it is read instead.
+     */
+    private static String firstSigner(PackageInfo pi) {
+        if (pi == null) return "";
+        Signature[] sigs = null;
+        if (Build.VERSION.SDK_INT >= 28 && pi.signingInfo != null) {
+            sigs = pi.signingInfo.getApkContentsSigners();
+        }
+        if (sigs == null || sigs.length == 0) sigs = pi.signatures;
+        if (sigs == null || sigs.length == 0) return "";
+        return sha256(sigs[0].toByteArray());
     }
 
     public static PackageInfo archiveInfo(Context c, String path) {

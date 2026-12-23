@@ -7,10 +7,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 /** The state the screens show: installed versions, newest releases, last check. */
 public final class Store {
@@ -146,6 +142,19 @@ public final class Store {
     }
 
     private static final String KEY_CHECK_ON_OPEN = "check-on-open";
+    private static final String KEY_SCAN_REQUESTED = "scan-requested";
+
+    /** «فحص الآن» in الإعدادات closes that page; the list runs the scan when it comes back. */
+    public static void requestScan(Context c) {
+        prefs(c).edit().putBoolean(KEY_SCAN_REQUESTED, true).apply();
+    }
+
+    /** True once per request: the flag is cleared as it is read. */
+    public static boolean consumeScanRequest(Context c) {
+        if (!prefs(c).getBoolean(KEY_SCAN_REQUESTED, false)) return false;
+        prefs(c).edit().putBoolean(KEY_SCAN_REQUESTED, false).apply();
+        return true;
+    }
 
     /** Whether opening the store asks GitHub for the newest release of every app. */
     public static boolean checkOnOpen(Context c) {

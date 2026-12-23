@@ -29,6 +29,7 @@ public class DetailActivity extends Activity {
     private boolean installing;
     /** He pressed install before Android had been told this app may install packages. */
     private boolean needsPermission;
+    private Updater.InstallStatus listener;
     private UpdateActivity.Bar saveBar;
     private android.widget.TextView saveLabel;
 
@@ -43,7 +44,7 @@ public class DetailActivity extends Activity {
             if (it.app.pkg.equals(pkg)) item = it;
         }
         if (item == null) { finish(); return; }
-        build();
+        // onResume builds the page: doing it here too built every view twice on every open.
     }
 
     @Override
@@ -505,13 +506,14 @@ public class DetailActivity extends Activity {
         }
         needsPermission = false;
         try {
-            Updater.startInstall(this, saved.file, item.app.pkg, new Updater.InstallStatus() {
+            listener = new Updater.InstallStatus() {
                 @Override public void onStatus(final int status, final String message) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() { onSavedStatus(status, message); }
                     });
                 }
-            });
+            };
+            Updater.startInstall(this, saved.file, item.app.pkg, listener);
             installing = true;
             build();
         } catch (Exception e) {
@@ -532,6 +534,13 @@ public class DetailActivity extends Activity {
                     android.widget.Toast.LENGTH_LONG).show();
         }
         if (!isFinishing() && !isDestroyed()) build();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Updater.forget(listener);
+        listener = null;
     }
 
     private void deleteSaved() {

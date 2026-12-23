@@ -28,6 +28,8 @@ public final class Feed {
     }
 
     private static final String API = "https://api.github.com/repos/youssefhoummad/";
+    /** GitHub wants a caller that names itself; the app's version number does not belong here. */
+    static final String USER_AGENT = "Tatbeeqati (github.com/youssefhoummad/Tatbeeqati)";
 
     public static Release latest(Catalog.App app) throws Exception {
         return pick(get(API + app.repo + "/releases?per_page=5"));
@@ -86,7 +88,7 @@ public final class Feed {
             c.setConnectTimeout(7000);
             c.setReadTimeout(10000);
             c.setRequestProperty("Accept", "application/vnd.github+json");
-            c.setRequestProperty("User-Agent", "Tatbeeqati/1.23");
+            c.setRequestProperty("User-Agent", USER_AGENT);
             c.setInstanceFollowRedirects(true);
             int code = c.getResponseCode();
             String left = c.getHeaderField("X-RateLimit-Remaining");

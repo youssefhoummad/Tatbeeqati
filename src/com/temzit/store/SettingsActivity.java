@@ -40,6 +40,13 @@ public class SettingsActivity extends Activity {
         build();
     }
 
+    /** The page is rebuilt on every return (the permission screen, a theme change): keep his place. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (scroll != null) scrollY = scroll.getScrollY();
+    }
+
     private FrameLayout.LayoutParams center() {
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.gravity = Gravity.CENTER;
@@ -151,7 +158,11 @@ public class SettingsActivity extends Activity {
         np.topMargin = Ui.dp(this, 10);
         check.addView(now, np);
         now.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { finish(); }
+            @Override public void onClick(View v) {
+                // The scan runs on the list, which is where he lands: this page only asks for it.
+                Store.requestScan(SettingsActivity.this);
+                finish();
+            }
         });
         body.addView(check, cardParams(10));
 

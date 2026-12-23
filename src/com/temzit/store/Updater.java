@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
+import android.os.Build;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -14,6 +15,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 /** Downloads an update, checks it, and hands it to Android's installer. */
 public final class Updater {
@@ -29,11 +33,31 @@ public final class Updater {
         void onStatus(int status, String message);
     }
 
-    private static InstallStatus statusListener;
+    /**
+     * One answer per screen. Android answers on the session it was given, so the session id is
+     * the key: two screens can never take each other's verdict, and a closed screen is dropped
+     * instead of being written to.
+     */
+    private static final Map<Integer, InstallStatus> listeners = new HashMap<>();
 
-    static void deliverStatus(int status, String message) {
-        InstallStatus l = statusListener;
-        if (l != null) l.onStatus(status, message);
+    static void deliverStatus(int sessionId, int status, String message) {
+        InstallStatus l;
+        synchronized (listeners) {
+            l = listeners.get(sessionId);
+            if (l == null) return;
+            if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) listeners.remove(sessionId);
+        }
+        l.onStatus(status, message);
+    }
+
+    /** The screen is gone: stop listening, so a late answer has nowhere to land. */
+    public static void forget(InstallStatus listener) {
+        if (listener == null) return;
+        synchronized (listeners) {
+            for (Iterator<Map.Entry<Integer, InstallStatus>> it = listeners.entrySet().iterator(); it.hasNext(); ) {
+                if (it.next().getValue() == listener) it.remove();
+            }
+        }
     }
 
     /**
@@ -42,68 +66,130 @@ public final class Updater {
      * so the screen never has to guess or time out.
      */
     public static void startInstall(Context c, File apk, String pkg, InstallStatus listener) throws Exception {
-        statusListener = listener;
         PackageInstaller installer = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(pkg);
         int id = installer.createSession(params);
-        PackageInstaller.Session session = installer.openSession(id);
-        InputStream in = new FileInputStream(apk);
-        OutputStream out = session.openWrite("base.apk", 0, apk.length());
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        session.fsync(out);
-        in.close();
-        out.close();
-        Intent callback = new Intent(c, InstallReceiver.class).setAction(InstallReceiver.ACTION);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (android.os.Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent pending = PendingIntent.getBroadcast(c, id, callback, flags);
-        session.commit(pending.getIntentSender());
-        session.close();
+        synchronized (listeners) {
+            listeners.put(id, listener);
+        }
+        boolean committed = false;
+        PackageInstaller.Session session = null;
+        try {
+            session = installer.openSession(id);
+            InputStream in = new FileInputStream(apk);
+            try {
+                OutputStream out = session.openWrite("base.apk", 0, apk.length());
+                try {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    session.fsync(out);
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+            Intent callback = new Intent(c, InstallReceiver.class)
+                    .setAction(InstallReceiver.ACTION)
+                    .putExtra(InstallReceiver.EXTRA_SESSION, id);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pending = PendingIntent.getBroadcast(c, id, callback, flags);
+            session.commit(pending.getIntentSender());
+            committed = true;
+        } finally {
+            if (session != null) session.close();
+            if (!committed) {
+                // Nothing reached Android: drop the half-written session instead of leaving it
+                // open with a copy of the file inside it.
+                synchronized (listeners) {
+                    listeners.remove(id);
+                }
+                try {
+                    installer.abandonSession(id);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
+    /**
+     * Downloads one APK into the cache and returns the file.
+     *
+     * Each download gets its own name: a copy saved from the app page and an install running
+     * from the update page must never write over each other's file, and a download that dies
+     * leaves no file behind.
+     */
     public static File download(Context c, Feed.Release r, Progress p) throws Exception {
         File dir = new File(c.getCacheDir(), "updates");
         if (!dir.exists() && !dir.mkdirs()) throw new Exception("no cache");
-        File out = new File(dir, "update.apk");
-        if (out.exists() && !out.delete()) throw new Exception("cannot clear old file");
-
-        HttpURLConnection conn = (HttpURLConnection) new URL(r.url).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(30000);
-        conn.setInstanceFollowRedirects(true);
-        conn.setRequestProperty("User-Agent", "Tatbeeqati/1.0");
-        int code = conn.getResponseCode();
-        if (code >= 400) throw new Exception("HTTP " + code);
-        long total = conn.getContentLengthLong();
-        if (total <= 0) total = r.size;
-        InputStream in = conn.getInputStream();
-        FileOutputStream fos = new FileOutputStream(out);
-        byte[] buf = new byte[32768];
-        long done = 0;
-        int n;
-        long last = 0;
-        while ((n = in.read(buf)) > 0) {
-            fos.write(buf, 0, n);
-            done += n;
-            long now = System.currentTimeMillis();
-            if (p != null && now - last > 120) {
-                last = now;
-                p.onProgress((int) Math.min(100, done * 100 / Math.max(total, 1)), done, total);
+        prune(dir);
+        File out = new File(dir, "download-" + System.nanoTime() + ".apk");
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(r.url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", Feed.USER_AGENT);
+            int code = conn.getResponseCode();
+            if (code >= 400) throw new Exception("HTTP " + code);
+            long total = conn.getContentLengthLong();
+            if (total <= 0) total = r.size;
+            InputStream in = conn.getInputStream();
+            try {
+                FileOutputStream fos = new FileOutputStream(out);
+                try {
+                    byte[] buf = new byte[32768];
+                    long done = 0;
+                    int n;
+                    long last = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        fos.write(buf, 0, n);
+                        done += n;
+                        long now = System.currentTimeMillis();
+                        if (p != null && now - last > 120) {
+                            last = now;
+                            p.onProgress((int) Math.min(100, done * 100 / Math.max(total, 1)), done, total);
+                        }
+                    }
+                    fos.flush();
+                    fos.getFD().sync();
+                    if (p != null) p.onProgress(100, done, total);
+                    if (total > 0 && done < total) throw new Exception("incomplete " + done + "/" + total);
+                } finally {
+                    fos.close();
+                }
+            } finally {
+                in.close();
             }
+            if (r.size > 0 && out.length() != r.size) throw new Exception("size " + out.length() + "/" + r.size);
+            return out;
+        } catch (Exception e) {
+            out.delete();
+            throw e;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
-        fos.flush();
-        fos.getFD().sync();
-        fos.close();
-        in.close();
-        conn.disconnect();
-        if (p != null) p.onProgress(100, done, total);
-        if (total > 0 && done < total) throw new Exception("incomplete " + done + "/" + total);
-        if (r.size > 0 && out.length() != r.size) throw new Exception("size " + out.length() + "/" + r.size);
-        return out;
+    }
+
+    /** A download whose screen was closed an hour ago is nobody's file any more. */
+    private static void prune(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - 60 * 60_000L;
+        for (File f : files) {
+            String n = f.getName();
+            if (n.startsWith("download-") && n.endsWith(".apk") && f.lastModified() < cutoff) f.delete();
+        }
+    }
+
+    /** Deletes one downloaded file, when the screen is done with it. */
+    public static void discard(File apk) {
+        if (apk != null && apk.exists()) apk.delete();
     }
 
     /**
@@ -120,7 +206,7 @@ public final class Updater {
         String sigApk = Installed.signatureOfArchive(c, apk.getPath());
         if (sigApk.isEmpty()) return "الملف غير موقّع";
         if (installed != null) {
-            int code = (int) (android.os.Build.VERSION.SDK_INT >= 28 ? ai.getLongVersionCode() : ai.versionCode);
+            int code = (int) (Build.VERSION.SDK_INT >= 28 ? ai.getLongVersionCode() : ai.versionCode);
             if (code <= installed.versionCode) return "الملف ليس أحدث من نسختك";
             if (!installed.signature.isEmpty() && !installed.signature.equals(sigApk)) return "التوقيع مختلف";
         }

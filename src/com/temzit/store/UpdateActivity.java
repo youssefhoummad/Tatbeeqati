@@ -43,12 +43,13 @@ public class UpdateActivity extends Activity {
     private boolean cancelled = false;
     /** Set between handing the file to the installer and hearing back from it. */
     private boolean waitingForInstaller = false;
+    /** Where Android's answer is routed while this screen is open. */
+    private Updater.InstallStatus listener;
     /** Downloaded and verified, kept so a permission round trip does not download it again. */
     private File readyApk;
     /** We sent him to the allow-installs setting and are waiting for him to come back. */
     private boolean pendingPermission = false;
     private Store.Item pending;
-    private int pendingOldCode = -1;
     private LinearLayout body;
     private TextView subtitle;
 
@@ -251,13 +252,6 @@ public class UpdateActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override public void run() { renderFailure(); }
         });
-    }
-
-    private void render() {
-        body.removeAllViews();
-        if (failure != null) { renderFailure(); return; }
-        if (finished) { renderSuccess(); return; }
-        renderRunning();
     }
 
     private void renderRunning() {
@@ -594,13 +588,14 @@ public class UpdateActivity extends Activity {
         }
         pendingPermission = false;
         try {
-            Updater.startInstall(this, readyApk, it.app.pkg, new Updater.InstallStatus() {
+            listener = new Updater.InstallStatus() {
                 @Override public void onStatus(final int status, final String message) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() { onInstallStatus(it, status, message); }
                     });
                 }
-            });
+            };
+            Updater.startInstall(this, readyApk, it.app.pkg, listener);
             waitingForInstaller = true;
             renderRunning();
         } catch (Exception e) {
@@ -620,6 +615,7 @@ public class UpdateActivity extends Activity {
             case PackageInstaller.STATUS_SUCCESS:
                 done++;
                 waitingForInstaller = false;
+                Updater.discard(readyApk);
                 readyApk = null;
                 current = null;
                 startNext();
@@ -652,6 +648,18 @@ public class UpdateActivity extends Activity {
             return;
         }
         if (total > 0 && current == null && Updater.canInstall(this)) startNext();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // No answer can arrive for a screen that is gone, and a file nothing will install is dropped.
+        Updater.forget(listener);
+        listener = null;
+        if (!waitingForInstaller) {
+            Updater.discard(readyApk);
+            readyApk = null;
+        }
     }
 
     /** The thin progress bar. */

@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
             items = Store.cached(this);
             render();
         }
+        // «فحص الآن» in الإعدادات asks for one scan, and this is the page that runs it.
+        if (!busy && Store.consumeScanRequest(this)) refresh();
     }
 
     private View buildHeader() {
