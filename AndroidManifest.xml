@@ -15,7 +15,7 @@
         <package android:name="com.temzit.store" />
         <package android:name="com.temzit.books" />
         <package android:name="com.temzit.adan" />
-        <package android:name="com.yousef.quran" />
+        <package android:name="com.temzit.quran" />
         <package android:name="com.temzit.notes" />
         <package android:name="com.temzit.gallery" />
         <package android:name="com.temzit.vault" />
